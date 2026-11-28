@@ -997,12 +997,13 @@ mc.addEventListener('pointermove',e=>{if(e.buttons){const r=mc.getBoundingClient
 // ---------- family multiplayer (MQTT relay over secure WebSocket: works on mobile data too) ----------
 const PFX='golem-escape-wd2026/';
 const BROKERS=window.__mqttUrls||['wss://broker.hivemq.com:8884/mqtt','wss://broker.emqx.io:8084/mqtt','wss://test.mosquitto.org:8081'];
-const NET={on:false,host:false,id:'',cli:null,players:{},ci:0,lastSend:0,code:'',topic:'',hb:0,hostSeen:0};
+const NET={on:false,host:false,id:'',clis:[],players:{},ci:0,lastSend:0,code:'',topic:'',hb:0,hostSeen:0};
 try{$('myName').value=LS.get('golemName','')}catch(e){}
 const myName=()=>{const n=($('myName').value||'').trim().slice(0,8)||'나';LS.set('golemName',n);return n};
 const mStatus=t=>{$('mStatus').textContent=t};
 function loadLib(){return new Promise((ok,no)=>{if(window.mqtt)return ok();const sc=document.createElement('script');sc.src='https://unpkg.com/mqtt@5.10.1/dist/mqtt.min.js';sc.onload=()=>ok();sc.onerror=()=>no(new Error('load'));document.head.appendChild(sc)})}
-function sendAll(m){if(!NET.cli||!NET.topic)return;m.f=NET.id;try{NET.cli.publish(NET.topic,JSON.stringify(m),{qos:0})}catch(e){}}
+function sendAll(m){if(!NET.clis.length||!NET.topic)return;m.f=NET.id;m.mid=Math.random().toString(36).slice(2,10);const s=JSON.stringify(m);for(const c of NET.clis)try{if(c.connected)c.publish(NET.topic,s,{qos:0})}catch(e){}}
+const seenMid=new Set();
 function netSendState(dead){if(!P)return;const m={type:'p',id:NET.id,x:Math.round(P.x),y:Math.round(P.y),face:P.face,walk:P.ground&&Math.abs(P.vx)>0&&Math.floor(P.anim/6)%2?1:0,world,m:Math.max(0,Math.floor(P.x/10)),dead:dead||state==='over'||state==='caught',ch:charId};const me=NET.players[NET.id];if(me)me.st=m;sendAll(m)}
 function renderRoster(){
   const list=Object.entries(NET.players);
@@ -1018,6 +1019,7 @@ function renderFamList(){
 function hostRoster(){const r={};Object.entries(NET.players).forEach(([id,p])=>r[id]={name:p.name,ci:p.ci,host:p.host});sendAll({type:'roster',r});renderRoster()}
 function onMsg(m){
   if(!m||typeof m!=='object'||m.f===NET.id)return;
+  if(m.mid){if(seenMid.has(m.mid))return;seenMid.add(m.mid);if(seenMid.size>800)seenMid.clear()}
   const from=String(m.f||'').slice(0,40);if(!from)return;
   if(NET.players[from])NET.players[from].seen=Date.now();
   if(m.type==='who'&&NET.host){sendAll({type:'roster',r:Object.fromEntries(Object.entries(NET.players).map(([id,p])=>[id,{name:p.name,ci:p.ci,host:p.host}]))});return}
@@ -1042,27 +1044,24 @@ function onMsg(m){
   if(m.type==='hb'&&NET.host&&!NET.players[from]){onMsg({type:'hello',f:from,name:m.name});return}
 }
 function showRoom(){$('mChoose').hidden=true;$('mRoom').hidden=false;$('mCodeBox').textContent=NET.code;$('mHostCtl').hidden=!NET.host;renderRoster()}
-// connect to the first broker that answers
-function connectBroker(){
-  return new Promise(async(ok,no)=>{
-    for(const url of BROKERS){
-      const cli=await new Promise(res=>{let c;try{c=window.mqtt.connect(url,{clientId:'ge'+Math.random().toString(36).slice(2,12),clean:true,reconnectPeriod:2000,connectTimeout:6000})}catch(e){return res(null)}
-        const t=setTimeout(()=>{try{c.end(true)}catch(_){}res(null)},7000);
-        c.once('connect',()=>{clearTimeout(t);res(c)});});
-      if(cli)return ok(cli);
-    }
-    no(new Error('broker'));
-  });
-}
+// connect to every broker that answers (family phones may reach different ones; messages are de-duplicated)
+function connectOne(url){return new Promise(res=>{let c;try{c=window.mqtt.connect(url,{clientId:'ge'+Math.random().toString(36).slice(2,12),clean:true,reconnectPeriod:2000,connectTimeout:6000})}catch(e){return res(null)}
+  const t=setTimeout(()=>{try{c.end(true)}catch(_){}res(null)},7000);c.once('connect',()=>{clearTimeout(t);res(c)})})}
 async function openRoom(code){
   netClose();
   await loadLib();
-  const cli=await connectBroker();
-  NET.cli=cli;NET.id=NET.id||('p'+Math.random().toString(36).slice(2,10));NET.code=code;NET.topic=PFX+code;
-  cli.on('message',(t,buf)=>{if(t!==NET.topic)return;let m;try{m=JSON.parse(buf.toString())}catch(e){return}onMsg(m)});
-  cli.on('reconnect',()=>{if(NET.on)mStatus('다시 연결하는 중...')});
-  cli.on('connect',()=>{try{cli.subscribe(NET.topic)}catch(e){}if(NET.on)mStatus(NET.host?`가족에게 ${NET.code}번을 알려주세요.`:'다시 연결됐어요!')});
-  await new Promise((ok,no)=>cli.subscribe(NET.topic,{qos:0},e=>e?no(e):ok()));
+  NET.id=NET.id||('p'+Math.random().toString(36).slice(2,10));NET.code=code;NET.topic=PFX+code;
+  const topic=NET.topic,gen=(NET.gen=(NET.gen||0)+1);
+  const attach=cli=>new Promise(ok=>{
+    if(NET.gen!==gen){try{cli.end(true)}catch(_){}return ok()}
+    NET.clis.push(cli);
+    cli.on('message',(t,buf)=>{if(t!==NET.topic)return;let m;try{m=JSON.parse(buf.toString())}catch(e){return}onMsg(m)});
+    cli.on('connect',()=>{try{cli.subscribe(topic)}catch(e){}});
+    cli.subscribe(topic,{qos:0},()=>ok());
+  });
+  // use the first broker that answers right away, keep adding the others as they come in
+  await new Promise((ok,no)=>{let left=BROKERS.length,first=false;
+    BROKERS.forEach(u=>connectOne(u).then(async c=>{left--;if(c){await attach(c);if(!first){first=true;setTimeout(ok,1200)}}if(!left&&!first)no(new Error('broker'))}));});
 }
 function startHeartbeat(){
   clearInterval(NET.hb);
@@ -1092,12 +1091,12 @@ async function netJoin(){
   netBusy=true;mStatus(`${code}번 방에 들어가는 중...`);
   try{await openRoom(code)}catch(e){netBusy=false;mStatus('서버에 연결을 못 했어요. 인터넷 연결을 확인하고 다시 눌러 주세요.');return}
   NET.host=false;
-  const ok=await new Promise(res=>{NET.joining=()=>res(true);let n=0;const tick=()=>{if(n++<4&&NET.joining){sendAll({type:'hello',name:myName()});setTimeout(tick,1500)}else res(false)};tick()});
+  const ok=await new Promise(res=>{NET.joining=()=>res(true);let n=0;const tick=()=>{if(n++<7&&NET.joining){sendAll({type:'hello',name:myName()});setTimeout(tick,1500)}else res(false)};tick()});
   NET.joining=null;netBusy=false;
   if(!ok){netClose();mStatus(`${code}번 방이 없어요. 방장이 먼저 "방 만들기"를 누르고, 그 화면을 켜 둔 채로 다시 해 주세요.`);return}
   NET.on=true;NET.hostSeen=Date.now();showRoom();startHeartbeat();mStatus('들어왔어요! 방장이 시작하면 같이 출발해요.');
 }
-function netClose(){clearInterval(NET.hb);try{NET.cli&&NET.cli.end(true)}catch(e){}NET.cli=null;NET.topic=''}
+function netClose(){NET.gen=(NET.gen||0)+1;clearInterval(NET.hb);for(const c of NET.clis)try{c.end(true)}catch(e){}NET.clis=[];NET.topic=''}
 function netLeave(keepMsg){if(NET.on)sendAll({type:'bye'});setTimeout(netClose,200);Object.assign(NET,{on:false,host:false,players:{},ci:0});$('mChoose').hidden=false;$('mRoom').hidden=true;$('famHud').hidden=true;if(!keepMsg)mStatus('방에서 나왔어요.')}
 function netStart(d){const sd=1+Math.floor(Math.random()*2147483000);for(const p of Object.values(NET.players))p.st=null;sendAll({type:'start',diff:d,seed:sd});begin(d,sd)}
 $('famBtn').onclick=()=>{$('multi').hidden=false;if(NET.on)showRoom()};
