@@ -286,7 +286,7 @@ h1{font:400 clamp(40px,9vw,76px)/1.05 "Black Han Sans",sans-serif;margin:0;color
         <div id="mHostCtl" hidden><button class="btn easy" id="mEasy">쉬움으로 시작</button><button class="btn hard" id="mHard">어려움으로 시작</button></div>
         <button class="btn home" id="mLeave">방 나가기</button>
       </div>
-      <div class="msg" id="mStatus">방을 만들면 코드가 나와요. 가족은 그 코드로 들어오면 돼요.</div>
+      <div class="msg" id="mStatus">방장: 원하는 5자리 번호를 쓰고 "방 만들기"를 눌러요(비워 두면 자동). 가족: 그 번호를 쓰고 "들어가기"를 눌러요.</div>
       <button class="btn home" id="mClose">닫기</button>
     </div>
   </div>
@@ -1032,22 +1032,32 @@ function setupConn(c){
   c.on('close',()=>{NET.conns=NET.conns.filter(x=>x!==c);if(NET.host&&c.pid&&NET.players[c.pid]){mStatus(`${NET.players[c.pid].name} 나갔어요.`);delete NET.players[c.pid];hostRoster()}if(!NET.host){mStatus('방장과 연결이 끊겼어요.');netLeave(true)}});
 }
 function showRoom(){$('mChoose').hidden=true;$('mRoom').hidden=false;$('mCodeBox').textContent=NET.code;$('mHostCtl').hidden=!NET.host;renderRoster()}
+const ERR=e=>'연결 오류('+(e&&e.type||'알 수 없음')+'). 인터넷 연결을 확인하고 다시 해 주세요.';
+function freshPeer(id){try{NET.peer&&NET.peer.destroy()}catch(_){}const o=window.__peerOpts||{};const peer=id?new Peer(id,o):(window.__peerOpts?new Peer(o):new Peer());NET.peer=peer;
+  // phone screen off / app switch drops the broker link: reconnect so family can still find the room
+  peer.on('disconnected',()=>{setTimeout(()=>{try{if(NET.peer===peer&&!peer.destroyed)peer.reconnect()}catch(_){}},800)});
+  return peer}
+let netBusy=false;
 async function netHost(){
-  mStatus('방 만드는 중...');
-  try{await loadPeer()}catch(e){mStatus('연결 도구를 못 불러왔어요. 인터넷 연결을 확인해 주세요.');return}
-  const code=String(10000+Math.floor(Math.random()*90000));
-  const peer=new Peer(PFX+code,window.__peerOpts||{});NET.peer=peer;
-  peer.on('open',id=>{NET.on=true;NET.host=true;NET.id=id;NET.code=code;NET.players={[id]:{name:myName(),ci:0,host:true}};showRoom();mStatus('가족에게 이 코드를 알려주세요. 다 들어오면 시작!')});
+  if(netBusy)return;netBusy=true;setTimeout(()=>netBusy=false,4000);
+  const typed=($('mCode').value||'').replace(/\D/g,'');
+  const code=typed.length===5?typed:String(10000+Math.floor(Math.random()*90000));
+  mStatus(`${code}번 방 만드는 중...`);
+  try{await loadPeer()}catch(e){netBusy=false;mStatus('연결 도구를 못 불러왔어요. 인터넷 연결을 확인해 주세요.');return}
+  const peer=freshPeer(PFX+code);
+  peer.on('open',id=>{netBusy=false;NET.on=true;NET.host=true;NET.id=id;NET.code=code;NET.players={[id]:{name:myName(),ci:0,host:true}};showRoom();mStatus(`가족에게 ${code}번을 알려주세요. 방장은 이 화면을 켜 둔 채로 기다려요.`)});
   peer.on('connection',c=>setupConn(c));
-  peer.on('error',e=>{if(e.type==='unavailable-id'){peer.destroy();netHost()}else mStatus('연결 오류: '+(e.type||'알 수 없음')+'. 이 미리보기에서는 안 될 수 있어요. 앱 링크(github.io)에서 해 주세요.')});
+  peer.on('error',e=>{netBusy=false;if(e.type==='unavailable-id'){if(typed.length===5){mStatus(`${code}번은 다른 사람이 쓰고 있어요. 다른 번호로 해 주세요.`);peer.destroy()}else{peer.destroy();netHost()}}else mStatus(ERR(e))});
 }
 async function netJoin(){
+  if(netBusy)return;
   const code=($('mCode').value||'').replace(/\D/g,'');if(code.length!==5){mStatus('방 코드 5자리를 넣어 주세요.');return}
-  mStatus('들어가는 중...');
-  try{await loadPeer()}catch(e){mStatus('연결 도구를 못 불러왔어요. 인터넷 연결을 확인해 주세요.');return}
-  const peer=window.__peerOpts?new Peer(window.__peerOpts):new Peer();NET.peer=peer;
-  peer.on('open',id=>{NET.id=id;NET.code=code;NET.host=false;const c=peer.connect(PFX+code,{reliable:true});setupConn(c);c.on('open',()=>{NET.on=true;showRoom();mStatus('들어왔어요! 방장이 시작하면 같이 출발해요.')})});
-  peer.on('error',e=>{mStatus(e.type==='peer-unavailable'?'그 코드의 방을 못 찾았어요. 코드를 다시 확인해 주세요.':'연결 오류: '+(e.type||'알 수 없음')+'. 이 미리보기에서는 안 될 수 있어요. 앱 링크(github.io)에서 해 주세요.')});
+  netBusy=true;mStatus(`${code}번 방에 들어가는 중...`);
+  try{await loadPeer()}catch(e){netBusy=false;mStatus('연결 도구를 못 불러왔어요. 인터넷 연결을 확인해 주세요.');return}
+  const peer=freshPeer();let done=false;
+  const to=setTimeout(()=>{if(!done){netBusy=false;mStatus('연결이 안 돼요. 방장 화면이 켜져 있는지, 코드가 맞는지 확인하고 다시 눌러 주세요.')}},15000);
+  peer.on('open',id=>{NET.id=id;NET.code=code;NET.host=false;const c=peer.connect(PFX+code,{reliable:true});setupConn(c);c.on('open',()=>{done=true;clearTimeout(to);netBusy=false;NET.on=true;showRoom();mStatus('들어왔어요! 방장이 시작하면 같이 출발해요.')})});
+  peer.on('error',e=>{done=true;clearTimeout(to);netBusy=false;mStatus(e.type==='peer-unavailable'?`${code}번 방이 없어요. 방장이 "방 만들기"를 먼저 누르고, 화면에 나온 번호를 넣어 주세요.`:ERR(e))});
 }
 function netLeave(keepMsg){try{NET.peer&&NET.peer.destroy()}catch(e){}Object.assign(NET,{on:false,host:false,id:'',peer:null,conns:[],players:{},ci:0});$('mChoose').hidden=false;$('mRoom').hidden=true;$('famHud').hidden=true;if(!keepMsg)mStatus('방에서 나왔어요.')}
 function netStart(d){const sd=1+Math.floor(Math.random()*2147483000);for(const p of Object.values(NET.players))p.st=null;sendAll({type:'start',diff:d,seed:sd});begin(d,sd)}
