@@ -486,18 +486,23 @@ function step(dt){
     if(!pushItem&&pushCd<=0&&P.x-L.x<55){pushItem={x:P.x+16*P.face+(P.face>0?0:-6),y:P.y+4,t:4};beep(880,.08);popText('밀어내기 아이템!',1)}
   }
   if(pushItem){pushItem.t-=dt;if(pushItem.t<=0){pushItem=null;pushCd=3}else if(overlap(pushItem.x,pushItem.y,8,8)){pushItem=null;pushCd=7;for(const gm of golems)gm.x-=130;beep(140,.15,'square',.2);setTimeout(()=>beep(90,.25,'square',.2),80);popText('퍽! 밀어버렸다!')}}
-  // destroyer beast pops out
+  // destroyer beast: pops in from the right and charges at you
   if(beast){
     beast.t+=dt;
-    const by=beast.p.y,bx=beast.p.x+beast.ox,ph=beast.t;
-    beast.rise=ph<.9?0:ph<1.2?(ph-.9)/.3:ph<3.7?1:ph<4.1?1-(ph-3.7)/.4:0;
-    if(beast.rise>.6&&hurtT<=0&&overlap(bx,by-14*beast.rise,12,14*beast.rise)){hurt();P.vy=-190;P.vx=0;P.x-=10;P.ground=false;if(state!=='play')return}
-    if(ph>4.1)beast=null;
+    if(beast.t>1.1){
+      beast.x-=105*dt;
+      const under=plats.find(p=>beast.x+24>=p.x&&beast.x+24<=p.x+p.w);
+      if(under){beast.y+=(under.y-beast.y)*Math.min(1,dt*14);beast.hop=Math.max(0,beast.hop-dt*70)}else beast.hop=Math.min(16,beast.hop+dt*70);
+      if(hurtT<=0&&overlap(beast.x+4,beast.y-beast.hop-24,42,24)){hurt();P.vy=-200;P.x-=6;P.ground=false;beep(90,.3,'sawtooth',.18);if(state!=='play')return}
+      if(Math.floor(beast.t*6)!==Math.floor((beast.t-dt)*6))beep(70+rnd()*20,.06,'square',.06);
+    }
+    if(beast.x<cam-50)beast=null;
   }else if(rainbow<=0){
     beastT-=dt;
     if(beastT<=0){
-      const cand=plats.filter(p=>p.x>P.x+50&&p.x+p.w<cam+W+40&&p.w>=20&&p.spike==null);
-      if(cand.length){const p=cand[Math.floor(rnd()*cand.length)];beast={p,ox:Math.round((p.w-12)/2),t:0,rise:0};beep(300,.1);setTimeout(()=>beep(300,.1),150)}
+      const ahead=plats.filter(p=>p.x+p.w>cam+W-10);
+      const p=ahead[0]||plats[plats.length-1];
+      beast={x:cam+W+12,y:p.y,hop:0,t:0};popText('파괴수 갑툭튀!',1.2);beep(300,.1);setTimeout(()=>beep(300,.1),150);setTimeout(()=>beep(200,.3,'sawtooth',.12),300);
       beastT=rr(...DIFF[diff].beast);
     }
   }
@@ -595,16 +600,34 @@ function drawPlat(p){
 }
 function drawBeast(){
   if(!beast)return;
-  const x=Math.round(beast.p.x+beast.ox-cam),top=sy(beast.p.y);
-  if(beast.rise<=0){if(Math.floor(beast.t*8)%2){R(x+4,top-12,4,8,'#e5483b');R(x+4,top-3,4,2,'#e5483b')}R(x,top-1,12,1,'#3b2a1d');return}
-  const h=Math.round(14*beast.rise),y=top-h;
-  ctx.save();ctx.beginPath();ctx.rect(x-3,y-4,18,h+4);ctx.clip();
-  R(x,y,12,14,'#1d2433');R(x+1,y+1,10,12,'#8e2bd6');R(x+1,y+1,10,2,'#b45fff');
-  R(x-1,y-3,2,4,'#1d2433');R(x+11,y-3,2,4,'#1d2433');R(x,y-2,1,2,'#ffe14d');R(x+12,y-2,1,2,'#ffe14d');
-  R(x+2,y+3,3,3,'#ffe14d');R(x+7,y+3,3,3,'#ffe14d');R(x+3,y+4,1,2,'#1d2433');R(x+8,y+4,1,2,'#1d2433');
-  R(x+2,y+8,8,3,'#1d2433');for(let i=0;i<4;i++)R(x+2+i*2,y+8,1,2,'#fff');
+  if(beast.t<=1.1){
+    // warning at the right edge
+    if(Math.floor(beast.t*8)%2){const wx=W-14,wy=sy(beast.y)-30;R(wx-1,wy-1,10,18,'#1d2433');R(wx,wy,8,16,'#e5483b');R(wx+3,wy+2,2,8,'#fff');R(wx+3,wy+12,2,2,'#fff')}
+    return;
+  }
+  // original pixel beast: bulky grey body, stone plates on its back, curved horns, charging left
+  const ax=Math.round(beast.x-cam),ab=Math.round(sy(beast.y)-beast.hop),run=Math.floor(beast.t*10)%2,O='#1d2433';
+  ctx.save();ctx.translate(ax,ab);ctx.scale(2,2);const x=0,b=0;
+  const y=b-16;
+  // legs (gallop)
+  [[5,run],[9,1-run],[15,run],[19,1-run]].forEach(([lx,o])=>{R(x+lx-1,y+10,4,6-o,O);R(x+lx,y+11,2,4-o,'#55545c');R(x+lx-1,y+15-o,4,1,'#9aa7ae')});
+  // body
+  R(x+4,y+2,20,10,O);R(x+5,y+3,18,8,'#5c5b64');R(x+5,y+3,18,2,'#6f6e78');R(x+5,y+9,18,2,'#47464e');
+  for(let i=0;i<4;i++)R(x+7+i*4,y+6+(i%2),1,1,'#47464e');
+  // stone plates on the back
+  [[7,0],[13,-1],[19,0]].forEach(([px,py])=>{R(x+px-1,y+py-1,6,5,O);R(x+px,y+py,4,3,'#a9b8bf');R(x+px,y+py,4,1,'#d3dde1');R(x+px+3,y+py+1,1,2,'#7d8f98')});
+  R(x+11,y+1,6,2,'#c0392b');R(x+11,y+1,6,1,'#e5603f');
+  // head (low and long, front-left)
+  R(x-2,y+4,9,11,O);R(x-1,y+5,7,9,'#4a4951');R(x-1,y+5,7,1,'#5f5e67');
+  R(x-3,y+9,3,5,O);R(x-2,y+10,2,3,'#3c3b42');
+  // horns
+  R(x+4,y+2,2,3,O);R(x+5,y+1,2,2,O);R(x+5,y+2,1,2,'#e6dcc8');R(x+6,y+1,1,1,'#e6dcc8');
+  R(x,y+2,2,3,O);R(x-1,y+1,2,2,O);R(x,y+2,1,2,'#e6dcc8');
+  // glowing eye, nostril, tusk
+  R(x+1,y+8,2,1,'#ffcf3c');R(x+1,y+7,2,1,O);R(x-2,y+11,1,1,'#1a1a1a');R(x,y+13,1,2,'#fff');
+  // dust puffs
+  if(run){R(x+24,b-2,2,2,'#d9c7a6');R(x+27,b-4,1,1,'#d9c7a6')}
   ctx.restore();
-  if(beast.rise>.9&&beast.t<2){R(x-8,y-14,30,9,'#1d2433');R(x-7,y-13,28,7,'#fff');ctx.fillStyle='#8e2bd6';ctx.font='7px sans-serif';ctx.fillText('파괴수!',x-6,y-7)}
 }
 function drawGolem(g,smug){
   const x=Math.round(g.x-cam),walk=state==='play'&&!g.hop&&!freeze?Math.floor(time*6+g.x)%2:0,b=Math.round(sy(g.y)-g.hop-walk);
