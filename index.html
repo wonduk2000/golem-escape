@@ -994,14 +994,15 @@ document.querySelectorAll('.cb[data-m]').forEach(b=>{const k=b.dataset.m;b.addEv
 mc.addEventListener('pointerdown',e=>{const r=mc.getBoundingClientRect();mPx=Math.max(0,Math.min(108,(e.clientX-r.left)/r.width*120-6))});
 mc.addEventListener('pointermove',e=>{if(e.buttons){const r=mc.getBoundingClientRect();mPx=Math.max(0,Math.min(108,(e.clientX-r.left)/r.width*120-6))}});
 
-// ---------- family multiplayer (PeerJS, peer-to-peer) ----------
-const PFX='golem-escape-wd2026-';
-const NET={on:false,host:false,id:'',peer:null,conns:[],players:{},ci:0,lastSend:0,code:''};
+// ---------- family multiplayer (MQTT relay over secure WebSocket: works on mobile data too) ----------
+const PFX='golem-escape-wd2026/';
+const BROKERS=window.__mqttUrls||['wss://broker.hivemq.com:8884/mqtt','wss://broker.emqx.io:8084/mqtt','wss://test.mosquitto.org:8081'];
+const NET={on:false,host:false,id:'',cli:null,players:{},ci:0,lastSend:0,code:'',topic:'',hb:0,hostSeen:0};
 try{$('myName').value=LS.get('golemName','')}catch(e){}
 const myName=()=>{const n=($('myName').value||'').trim().slice(0,8)||'나';LS.set('golemName',n);return n};
 const mStatus=t=>{$('mStatus').textContent=t};
-function loadPeer(){return new Promise((ok,no)=>{if(window.Peer)return ok();const sc=document.createElement('script');sc.src='https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js';sc.onload=()=>ok();sc.onerror=()=>no(new Error('load'));document.head.appendChild(sc)})}
-function sendAll(m,except){for(const c of NET.conns)if(c.open&&c!==except)try{c.send(m)}catch(e){}}
+function loadLib(){return new Promise((ok,no)=>{if(window.mqtt)return ok();const sc=document.createElement('script');sc.src='https://unpkg.com/mqtt@5.10.1/dist/mqtt.min.js';sc.onload=()=>ok();sc.onerror=()=>no(new Error('load'));document.head.appendChild(sc)})}
+function sendAll(m){if(!NET.cli||!NET.topic)return;m.f=NET.id;try{NET.cli.publish(NET.topic,JSON.stringify(m),{qos:0})}catch(e){}}
 function netSendState(dead){if(!P)return;const m={type:'p',id:NET.id,x:Math.round(P.x),y:Math.round(P.y),face:P.face,walk:P.ground&&Math.abs(P.vx)>0&&Math.floor(P.anim/6)%2?1:0,world,m:Math.max(0,Math.floor(P.x/10)),dead:dead||state==='over'||state==='caught',ch:charId};const me=NET.players[NET.id];if(me)me.st=m;sendAll(m)}
 function renderRoster(){
   const list=Object.entries(NET.players);
@@ -1015,51 +1016,89 @@ function renderFamList(){
   list.forEach((p,i)=>{const d=document.createElement('div');const a=document.createElement('span');a.textContent=`${i+1}등 ${p.name}`;const b=document.createElement('b');b.textContent=`${p.st.m}m${p.st.dead?'':' (달리는 중)'}`;d.append(a,b);el.append(d)});
 }
 function hostRoster(){const r={};Object.entries(NET.players).forEach(([id,p])=>r[id]={name:p.name,ci:p.ci,host:p.host});sendAll({type:'roster',r});renderRoster()}
-function onMsg(m,c){
-  if(!m||typeof m!=='object')return;
+function onMsg(m){
+  if(!m||typeof m!=='object'||m.f===NET.id)return;
+  const from=String(m.f||'').slice(0,40);if(!from)return;
+  if(NET.players[from])NET.players[from].seen=Date.now();
+  if(m.type==='who'&&NET.host){sendAll({type:'roster',r:Object.fromEntries(Object.entries(NET.players).map(([id,p])=>[id,{name:p.name,ci:p.ci,host:p.host}]))});return}
   if(m.type==='hello'&&NET.host){
-    if(Object.keys(NET.players).length>=6){c.send({type:'full'});setTimeout(()=>c.close(),300);return}
-    c.pid=String(m.id).slice(0,40);const used=Object.values(NET.players).map(p=>p.ci);let ci=0;while(used.includes(ci))ci++;
-    NET.players[c.pid]={name:String(m.name||'가족').slice(0,8),ci,host:false};hostRoster();mStatus(`${NET.players[c.pid].name} 들어왔어요!`);beep(988,.1);return}
-  if(m.type==='roster'&&!NET.host){const old=NET.players;NET.players={};for(const [id,p] of Object.entries(m.r||{}))NET.players[id]={name:String(p.name).slice(0,8),ci:+p.ci||0,host:!!p.host,st:old[id]&&old[id].st};renderRoster();return}
-  if(m.type==='full'){mStatus('방이 꽉 찼어요 (최대 6명).');return}
-  if(m.type==='start'&&!NET.host){for(const p of Object.values(NET.players))p.st=null;begin(m.diff==='hard'?'hard':'easy',+m.seed||1);return}
-  if(m.type==='p'){const id=String(m.id);if(NET.players[id]){NET.players[id].st={x:+m.x||0,y:+m.y||0,face:m.face<0?-1:1,walk:m.walk?1:0,world:m.world==='under'?'under':'over',m:+m.m||0,dead:!!m.dead,ch:SPR[m.ch]?m.ch:'ribbon'};if(state==='over')renderFamList()}if(NET.host)sendAll(m,c);return}
-}
-function setupConn(c){
-  c.on('open',()=>{NET.conns.push(c);if(!NET.host)c.send({type:'hello',id:NET.id,name:myName()})});
-  c.on('data',m=>onMsg(m,c));
-  c.on('close',()=>{NET.conns=NET.conns.filter(x=>x!==c);if(NET.host&&c.pid&&NET.players[c.pid]){mStatus(`${NET.players[c.pid].name} 나갔어요.`);delete NET.players[c.pid];hostRoster()}if(!NET.host){mStatus('방장과 연결이 끊겼어요.');netLeave(true)}});
+    if(!NET.players[from]){
+      if(Object.keys(NET.players).length>=6){sendAll({type:'full',to:from});return}
+      const used=Object.values(NET.players).map(p=>p.ci);let ci=0;while(used.includes(ci))ci++;
+      NET.players[from]={name:String(m.name||'가족').slice(0,8),ci,host:false,seen:Date.now()};mStatus(`${NET.players[from].name} 들어왔어요!`);beep(988,.1);
+    }
+    hostRoster();return}
+  if(m.type==='roster'){
+    if(NET.pendingHost){NET.pendingHost('taken');return}
+    if(NET.host)return;
+    NET.hostSeen=Date.now();
+    const old=NET.players;NET.players={};for(const [id,p] of Object.entries(m.r||{}))NET.players[String(id).slice(0,40)]={name:String(p.name).slice(0,8),ci:+p.ci||0,host:!!p.host,st:old[id]&&old[id].st};
+    if(NET.joining&&NET.players[NET.id]){NET.joining();}
+    renderRoster();return}
+  if(m.type==='full'&&m.to===NET.id){mStatus('방이 꽉 찼어요 (최대 6명).');netLeave(true);return}
+  if(m.type==='bye'){if(NET.players[from]&&NET.players[from].host&&!NET.host){mStatus('방장이 방을 닫았어요.');netLeave(true);return}if(NET.players[from]){if(NET.host){mStatus(`${NET.players[from].name} 나갔어요.`);delete NET.players[from];hostRoster()}}return}
+  if(m.type==='start'&&!NET.host){for(const p of Object.values(NET.players))p.st=null;$('multi').hidden=true;begin(m.diff==='hard'?'hard':'easy',+m.seed||1);return}
+  if(m.type==='p'){if(NET.players[from]){NET.players[from].st={x:+m.x||0,y:+m.y||0,face:m.face<0?-1:1,walk:m.walk?1:0,world:m.world==='under'?'under':'over',m:+m.m||0,dead:!!m.dead,ch:SPR[m.ch]?m.ch:'ribbon'};if(state==='over')renderFamList()}return}
+  if(m.type==='hb'&&NET.host&&!NET.players[from]){onMsg({type:'hello',f:from,name:m.name});return}
 }
 function showRoom(){$('mChoose').hidden=true;$('mRoom').hidden=false;$('mCodeBox').textContent=NET.code;$('mHostCtl').hidden=!NET.host;renderRoster()}
-const ERR=e=>'연결 오류('+(e&&e.type||'알 수 없음')+'). 인터넷 연결을 확인하고 다시 해 주세요.';
-function freshPeer(id){try{NET.peer&&NET.peer.destroy()}catch(_){}const o=window.__peerOpts||{};const peer=id?new Peer(id,o):(window.__peerOpts?new Peer(o):new Peer());NET.peer=peer;
-  // phone screen off / app switch drops the broker link: reconnect so family can still find the room
-  peer.on('disconnected',()=>{setTimeout(()=>{try{if(NET.peer===peer&&!peer.destroyed)peer.reconnect()}catch(_){}},800)});
-  return peer}
+// connect to the first broker that answers
+function connectBroker(){
+  return new Promise(async(ok,no)=>{
+    for(const url of BROKERS){
+      const cli=await new Promise(res=>{let c;try{c=window.mqtt.connect(url,{clientId:'ge'+Math.random().toString(36).slice(2,12),clean:true,reconnectPeriod:2000,connectTimeout:6000})}catch(e){return res(null)}
+        const t=setTimeout(()=>{try{c.end(true)}catch(_){}res(null)},7000);
+        c.once('connect',()=>{clearTimeout(t);res(c)});});
+      if(cli)return ok(cli);
+    }
+    no(new Error('broker'));
+  });
+}
+async function openRoom(code){
+  netClose();
+  await loadLib();
+  const cli=await connectBroker();
+  NET.cli=cli;NET.id=NET.id||('p'+Math.random().toString(36).slice(2,10));NET.code=code;NET.topic=PFX+code;
+  cli.on('message',(t,buf)=>{if(t!==NET.topic)return;let m;try{m=JSON.parse(buf.toString())}catch(e){return}onMsg(m)});
+  cli.on('reconnect',()=>{if(NET.on)mStatus('다시 연결하는 중...')});
+  cli.on('connect',()=>{try{cli.subscribe(NET.topic)}catch(e){}if(NET.on)mStatus(NET.host?`가족에게 ${NET.code}번을 알려주세요.`:'다시 연결됐어요!')});
+  await new Promise((ok,no)=>cli.subscribe(NET.topic,{qos:0},e=>e?no(e):ok()));
+}
+function startHeartbeat(){
+  clearInterval(NET.hb);
+  NET.hb=setInterval(()=>{
+    if(!NET.on)return;
+    if(NET.host){hostRoster();const now=Date.now();for(const [id,p] of Object.entries(NET.players))if(!p.host&&p.seen&&now-p.seen>15000){mStatus(`${p.name} 연결이 끊겼어요.`);delete NET.players[id];hostRoster()}}
+    else{sendAll({type:'hb',name:myName()});if(Date.now()-NET.hostSeen>15000)mStatus('방장과 연결이 잠깐 끊겼어요. 기다리는 중...')}
+  },3000);
+}
 let netBusy=false;
 async function netHost(){
-  if(netBusy)return;netBusy=true;setTimeout(()=>netBusy=false,4000);
+  if(netBusy)return;netBusy=true;
   const typed=($('mCode').value||'').replace(/\D/g,'');
   const code=typed.length===5?typed:String(10000+Math.floor(Math.random()*90000));
   mStatus(`${code}번 방 만드는 중...`);
-  try{await loadPeer()}catch(e){netBusy=false;mStatus('연결 도구를 못 불러왔어요. 인터넷 연결을 확인해 주세요.');return}
-  const peer=freshPeer(PFX+code);
-  peer.on('open',id=>{netBusy=false;NET.on=true;NET.host=true;NET.id=id;NET.code=code;NET.players={[id]:{name:myName(),ci:0,host:true}};showRoom();mStatus(`가족에게 ${code}번을 알려주세요. 방장은 이 화면을 켜 둔 채로 기다려요.`)});
-  peer.on('connection',c=>setupConn(c));
-  peer.on('error',e=>{netBusy=false;if(e.type==='unavailable-id'){if(typed.length===5){mStatus(`${code}번은 다른 사람이 쓰고 있어요. 다른 번호로 해 주세요.`);peer.destroy()}else{peer.destroy();netHost()}}else mStatus(ERR(e))});
+  try{await openRoom(code)}catch(e){netBusy=false;mStatus('서버에 연결을 못 했어요. 인터넷 연결을 확인하고 다시 눌러 주세요.');return}
+  // check nobody else is already hosting this code
+  const taken=await new Promise(res=>{NET.pendingHost=v=>res(v);sendAll({type:'who'});setTimeout(()=>res(null),1500)});
+  NET.pendingHost=null;
+  if(taken){netClose();netBusy=false;mStatus(`${code}번은 이미 다른 방이 쓰고 있어요. 다른 번호로 해 주세요.`);return}
+  NET.on=true;NET.host=true;NET.players={[NET.id]:{name:myName(),ci:0,host:true}};netBusy=false;
+  showRoom();startHeartbeat();mStatus(`가족에게 ${code}번을 알려주세요. 다 들어오면 시작!`);
 }
 async function netJoin(){
   if(netBusy)return;
   const code=($('mCode').value||'').replace(/\D/g,'');if(code.length!==5){mStatus('방 코드 5자리를 넣어 주세요.');return}
   netBusy=true;mStatus(`${code}번 방에 들어가는 중...`);
-  try{await loadPeer()}catch(e){netBusy=false;mStatus('연결 도구를 못 불러왔어요. 인터넷 연결을 확인해 주세요.');return}
-  const peer=freshPeer();let done=false;
-  const to=setTimeout(()=>{if(!done){netBusy=false;mStatus('연결이 안 돼요. 방장 화면이 켜져 있는지, 코드가 맞는지 확인하고 다시 눌러 주세요.')}},15000);
-  peer.on('open',id=>{NET.id=id;NET.code=code;NET.host=false;const c=peer.connect(PFX+code,{reliable:true});setupConn(c);c.on('open',()=>{done=true;clearTimeout(to);netBusy=false;NET.on=true;showRoom();mStatus('들어왔어요! 방장이 시작하면 같이 출발해요.')})});
-  peer.on('error',e=>{done=true;clearTimeout(to);netBusy=false;mStatus(e.type==='peer-unavailable'?`${code}번 방이 없어요. 방장이 "방 만들기"를 먼저 누르고, 화면에 나온 번호를 넣어 주세요.`:ERR(e))});
+  try{await openRoom(code)}catch(e){netBusy=false;mStatus('서버에 연결을 못 했어요. 인터넷 연결을 확인하고 다시 눌러 주세요.');return}
+  NET.host=false;
+  const ok=await new Promise(res=>{NET.joining=()=>res(true);let n=0;const tick=()=>{if(n++<4&&NET.joining){sendAll({type:'hello',name:myName()});setTimeout(tick,1500)}else res(false)};tick()});
+  NET.joining=null;netBusy=false;
+  if(!ok){netClose();mStatus(`${code}번 방이 없어요. 방장이 먼저 "방 만들기"를 누르고, 그 화면을 켜 둔 채로 다시 해 주세요.`);return}
+  NET.on=true;NET.hostSeen=Date.now();showRoom();startHeartbeat();mStatus('들어왔어요! 방장이 시작하면 같이 출발해요.');
 }
-function netLeave(keepMsg){try{NET.peer&&NET.peer.destroy()}catch(e){}Object.assign(NET,{on:false,host:false,id:'',peer:null,conns:[],players:{},ci:0});$('mChoose').hidden=false;$('mRoom').hidden=true;$('famHud').hidden=true;if(!keepMsg)mStatus('방에서 나왔어요.')}
+function netClose(){clearInterval(NET.hb);try{NET.cli&&NET.cli.end(true)}catch(e){}NET.cli=null;NET.topic=''}
+function netLeave(keepMsg){if(NET.on)sendAll({type:'bye'});setTimeout(netClose,200);Object.assign(NET,{on:false,host:false,players:{},ci:0});$('mChoose').hidden=false;$('mRoom').hidden=true;$('famHud').hidden=true;if(!keepMsg)mStatus('방에서 나왔어요.')}
 function netStart(d){const sd=1+Math.floor(Math.random()*2147483000);for(const p of Object.values(NET.players))p.st=null;sendAll({type:'start',diff:d,seed:sd});begin(d,sd)}
 $('famBtn').onclick=()=>{$('multi').hidden=false;if(NET.on)showRoom()};
 $('mClose').onclick=()=>{$('multi').hidden=true};
