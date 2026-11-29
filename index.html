@@ -73,6 +73,14 @@ h1{font:400 clamp(40px,9vw,76px)/1.05 "Black Han Sans",sans-serif;margin:0;color
 .coins i{width:14px;height:14px;background:#ffc93c;border:2px solid #b07a00;border-radius:50%;display:block}
 .zap{margin-left:8px;background:#fff3a0;border:3px solid var(--ink);border-radius:6px;padding:1px 8px;font-size:15px;color:#8a6a00}
 .shd{margin-left:8px;background:#e0f7ff;border:3px solid var(--ink);border-radius:6px;padding:1px 8px;font-size:15px;color:#1f6f9b}
+.menu .btn.duo{background:#3d8fe0;color:#fff}
+.menu .btn.duo[aria-pressed=true]{background:#ff5a7a}
+.keyHelp{background:rgba(255,255,255,.92);border:3px solid var(--ink);border-radius:10px;padding:8px 12px;font-size:15px;line-height:1.5;margin-top:10px;max-width:min(560px,100%);text-align:left}
+.keyHelp b.p1{color:#3d8fe0}.keyHelp b.p2{color:#e5483b}
+.stam.p2{gap:5px}.stam.p2 .bar{width:56px;height:14px}
+.padToast{position:absolute;left:50%;top:calc(env(safe-area-inset-top,0px) + 12px);transform:translateX(-50%);background:#1d2433;color:#fff;border-radius:10px;padding:6px 14px;font-size:16px;z-index:40;white-space:nowrap}
+@media(hover:none){.menu .btn.duo{display:none}}
+.keys.duo{white-space:normal;text-align:center;max-width:calc(100% - 340px)}
 .pushB{position:absolute;left:50%;transform:translateX(-50%);bottom:calc(env(safe-area-inset-bottom,0px) + 110px);z-index:7;font:400 26px/1.1 "Black Han Sans",sans-serif;background:#ff8c1a;color:#fff;border:4px solid var(--ink);border-radius:16px;box-shadow:0 6px 0 var(--ink);padding:12px 26px;min-width:200px;cursor:pointer;touch-action:manipulation;-webkit-tap-highlight-color:transparent;animation:wob .35s ease-in-out infinite alternate;background-image:linear-gradient(90deg,#ffd23f var(--pp,0%),transparent var(--pp,0%))}
 .pushB small{display:block;font:16px "Jua",sans-serif}
 .pushB.hit{transform:translateX(-50%) translateY(4px) scale(.96);box-shadow:0 2px 0 var(--ink)}
@@ -204,9 +212,12 @@ h1{font:400 clamp(40px,9vw,76px)/1.05 "Black Han Sans",sans-serif;margin:0;color
       <button class="btn shop" id="shopBtn">코인 상점</button>
       <button class="btn fam" id="famBtn">가족과 같이</button>
       <button class="btn mini" id="miniBtn">미니 게임</button>
+      <button class="btn duo" id="duoBtn" aria-pressed="false">👥 같이 하기: 1명</button>
       <button class="btn" id="setBtn">설정</button>
     </div>
+    <div class="keyHelp" id="duoHelp" hidden><b class="p1">1P</b> A D 이동 · W 점프 · S 부스터 · E 필살기 · F 밀기<br><b class="p2">2P</b> ← → 이동 · ↑ 점프 · ↓ 부스터 · Enter 필살기 · 오른쪽 Shift 밀기<br><b style='color:#3cb371'>3P</b> <b style='color:#ffb703'>4P</b> 조이스틱 1번, 2번 (2명일 땐 조이스틱 1번 = 1P, 2번 = 2P)<br>🎮 스틱/십자키 이동 · A 점프 · B 부스터 · X 필살기 · Y 밀기 · LB 펫 · Start 멈추기</div>
   </section>
+  <div class="padToast" id="padToast" hidden></div>
 
   <section id="game" hidden>
     <canvas id="cv"></canvas>
@@ -215,6 +226,7 @@ h1{font:400 clamp(40px,9vw,76px)/1.05 "Black Han Sans",sans-serif;margin:0;color
         <div class="timer"><span id="timer">0.0</span><small id="dist">0m</small></div>
         <div class="hrow"><div class="hearts" id="hearts"></div><div class="coins"><i></i><span id="coinN">0</span></div><div class="dia"><i></i><span id="diaN">0</span></div><div class="frz" id="frz" hidden>❄ 얼음</div><div class="zap" id="zapB" hidden>⚡</div><div class="shd" id="shdB" hidden>🛡</div></div>
         <div class="stam">스테미너 <div class="bar" id="bar"><i id="stamFill"></i></div></div>
+        <div class="stam p2" id="stam2row" hidden></div>
       </div>
       <button class="btn pause" id="pauseBtn">멈추기</button>
     </div>
@@ -471,6 +483,8 @@ let DRAIN=38;
 let diff='easy',plats=[],P,cam=0,K={left:false,right:false,boost:false},jumpQ=false,stamina=100,time=0,state='idle',lastT=0,raf=0,seed=1,idleT=0,boostSnd=0,hearts=3,maxH=3,hurtT=0,safe=null,overWhy='',flash=0,coins=0,dias=0,freeze=0;
 let world='over',nextDoorX=4000,underStart=0,exitPlaced=false,doorPlaced=false,fireballs=[],fade=0;
 let stunKind='ice',beamCol='#9fe3ff',fxs=[];
+let duo=false,nP=1,nOn=Math.min(4,Math.max(1,+LS.get('golemN',1)||1)),PS=[],pIdx=0,teamHurt=0;
+const PCOL=['#3d8fe0','#e5483b','#3cb371','#ffb703'];
 let zap=0,shield=0,pet=null,petReady=false,petBeam=0,giftCd=0;
 let golems=[],nextGolemT=0,boysShown=false,rainbow=0,skyItems=[],beast=null,beastT=0,pushItem=null,pushCd=0,pushCalm=0,ult=0,beam=0,popT=0,bannerT=0;
 const rnd=()=>(seed=seed*16807%2147483647)/2147483647;
@@ -512,6 +526,7 @@ function genTo(x){
   while(plats.length&&plats[0].x+plats[0].w<cam-260)plats.shift();
 }
 function reset(){
+  if(pIdx)swapP(pIdx-1);pIdx=0;
   seed=diff==='easy'?7:13;mseed=startSeed||seed;
   plats=[{x:-120,y:150,w:240,seed:3,items:[]}];
   P={x:20,y:150-16,w:8,h:16,vx:0,vy:0,ground:true,face:1,anim:0};
@@ -529,6 +544,8 @@ function reset(){
   K={left:false,right:false,boost:false};jumpQ=false;
   document.querySelectorAll('.cb').forEach(b=>b.classList.remove('on'));
   $('banner').hidden=true;$('pop').hidden=true;
+  PS=[];if(duo){const i=CHARS.findIndex(c=>c.id===charId);for(let j=1;j<nP;j++)PS.push({P:{...P,x:20-j*9},K:{left:false,right:false,boost:false},jumpQ:false,stamina:100,idleT:0,safe:plats[0],boostSnd:0,hurtT:0,zap:0,charId:CHARS[(i+j)%CHARS.length].id})}
+  $('stam2row').innerHTML=PS.map((_,j)=>`<span style="color:${PCOL[j+1]}">${j+2}P</span><div class="bar"><i></i></div>`).join('');
   genTo(W+400);
 }
 const calm=()=>!!pushItem||pushCalm>0;
@@ -566,26 +583,25 @@ function useUlt(){
     for(let i=0;i<n;i++){const sx=P.x+4,syy=P.y+4,t=.35+i*.04;fxs.push({k:ch.fx,x:sx,y:syy,vx:(tx-sx)/t+(Math.random()-.5)*40,vy:(ty-syy)/t-120+(Math.random()-.5)*80,life:t+.1})}}
   popText(ch.shout,1.6);
 }
-function step(dt){
-  time+=dt;
-  if(popT>0){popT-=dt;if(popT<=0)$('pop').hidden=true}
-  if(bannerT>0){bannerT-=dt;if(bannerT<=0)$('banner').hidden=true}
-  ult=Math.min(100,ult+dt*4);beam=Math.max(0,beam-dt);pushCd=Math.max(0,pushCd-dt);
-  zap=Math.max(0,zap-dt);shield=Math.max(0,shield-dt);petBeam=Math.max(0,petBeam-dt);giftCd=Math.max(0,giftCd-dt);
-  if(!pet&&!petReady&&pets.sel&&P.x>=5000){petReady=true;$('petBtn').hidden=false;$('petBtn').textContent=petDef(pets.sel).name+' 소환!';popText('500m 돌파! 펫을 부를 수 있어요',1.6);beep(988,.1,'triangle',.15);setTimeout(()=>beep(1318,.15,'triangle',.15),90)}
-  if(pet){const tx=P.x-12*P.face+(P.face<0?6:-2),ty=P.y-6+Math.sin(time*5)*2;pet.x+=(tx-pet.x)*Math.min(1,dt*6);pet.y+=(ty-pet.y)*Math.min(1,dt*6);pet.face=P.face}
+// local co-op: the active player's state lives in the globals; the others wait in PS and get swapped in
+function swapP(i){const o={P,K,jumpQ,stamina,idleT,safe,boostSnd,hurtT,zap,charId};({P,K,jumpQ,stamina,idleT,safe,boostSnd,hurtT,zap,charId}=PS[i]);PS[i]=o;pIdx=pIdx?0:i+1}
+function eachPlayer(fn){fn();if(state!=='play')return false;if(duo)for(let i=0;i<PS.length;i++){swapP(i);try{fn()}finally{swapP(i)}if(state!=='play')return false}return true}
+const allP=()=>[P,...PS.map(o=>o.P)];
+const rearX=()=>Math.min(...allP().map(q=>q.x));
+const frontX=()=>Math.max(...allP().map(q=>q.x));
+function duoCaught(){const ps=allP();let ri=0,fi=0;ps.forEach((q,i)=>{if(q.x<ps[ri].x)ri=i;if(q.x>ps[fi].x)fi=i});const r=ps[ri],f=ps[fi];hearts--;r.x=f.x-6;r.y=f.y;r.vx=r.vy=0;if(ri===0)hurtT=2;else PS[ri-1].hurtT=2;for(const gm of golems)gm.x=Math.min(gm.x,f.x-150);popText((ri+1)+'P 잡혔다! 하트 -1',1.3);beep(150,.3,'sawtooth',.15)}
+function ultN(i){if(!duo||!PS[i]||state!=='play')return;swapP(i);try{useUlt()}finally{swapP(i)}}
+function stepPlayer(dt){
   const right=K.right,left=K.left&&!right;
   const zk=zap>0?1.5:1;P.vx=right?SPD*zk:left?-BACK*zk:0;
   if(right)P.face=1;else if(left)P.face=-1;
   if(rainbow>0){
     // floating in the rainbow sky: free flying, no stamina cost
-    rainbow-=dt;
     if(jumpQ)P.vy=Math.min(P.vy,-110);
     if(K.boost)P.vy=Math.max(P.vy-700*dt,-90);
     P.vy=Math.min(P.vy+GRAV*.35*dt,60);
     jumpQ=false;P.boosting=K.boost;
-    camY+=(Math.min(0,P.y-(WORLD_BOTTOM-H+pad)-H*.45)-camY)*Math.min(1,dt*5);
-    if(rainbow<=0){rainbow=0;endRainbow()}
+    if(pIdx===0)camY+=(Math.min(0,P.y-(WORLD_BOTTOM-H+pad)-H*.45)-camY)*Math.min(1,dt*5);
   }else{
     if(jumpQ&&P.ground){P.vy=-JV;P.ground=false;beep(660,.12)}
     jumpQ=false;
@@ -593,7 +609,7 @@ function step(dt){
     if(P.boosting){P.vy=Math.max(P.vy-BOOST*dt,-BOOST_MAX);stamina-=DRAIN*dt;boostSnd-=dt;if(boostSnd<=0){beep(120+rnd()*40,.08,'sawtooth',.05);boostSnd=.09}}
     else if(!right)stamina+=REGEN*dt;
     P.vy=Math.min(P.vy+GRAV*dt,320);
-    camY+=(0-camY)*Math.min(1,dt*4);
+    if(pIdx===0)camY+=(0-camY)*Math.min(1,dt*4);
   }
   stamina=Math.max(0,Math.min(100,stamina));
   P.x+=P.vx*dt;
@@ -615,11 +631,29 @@ function step(dt){
     }
   }
   for(const it of skyItems)if(!it.got&&overlap(it.x,it.y,7,7)){it.got=true;pickup(it.t)}
+  P.anim+=Math.abs(P.vx)*dt;
+  const still=P.ground&&!K.left&&!K.right&&!K.boost;
+  idleT=still?idleT+dt:0;
+  P.taunt=still&&idleT>.5&&P.x-lead().x>150;
+  if(P.y>WORLD_BOTTOM+20&&duo){const f=allP().filter(q=>q!==P&&q.y<WORLD_BOTTOM-10).sort((a,b)=>b.x-a.x)[0];if(f){P.x=f.x-4;P.y=f.y-2;P.vx=P.vy=0;hurtT=1.5;return}}
+  if(P.y>WORLD_BOTTOM+20){hurt(true);if(state!=='play')return;const p=safe&&plats.includes(safe)?safe:plats.find(q=>q.x+q.w>cam+20)||plats[0];P.x=p.x+2;P.y=p.y-P.h;P.vx=P.vy=0;for(const gm of golems)if(gm.x>P.x-90)gm.x=P.x-90}
+}
+function step(dt){
+  time+=dt;
+  if(popT>0){popT-=dt;if(popT<=0)$('pop').hidden=true}
+  if(bannerT>0){bannerT-=dt;if(bannerT<=0)$('banner').hidden=true}
+  ult=Math.min(100,ult+dt*4);beam=Math.max(0,beam-dt);pushCd=Math.max(0,pushCd-dt);
+  zap=Math.max(0,zap-dt);shield=Math.max(0,shield-dt);petBeam=Math.max(0,petBeam-dt);giftCd=Math.max(0,giftCd-dt);
+  if(!pet&&!petReady&&pets.sel&&P.x>=5000){petReady=true;$('petBtn').hidden=false;$('petBtn').textContent=petDef(pets.sel).name+' 소환!';popText('500m 돌파! 펫을 부를 수 있어요',1.6);beep(988,.1,'triangle',.15);setTimeout(()=>beep(1318,.15,'triangle',.15),90)}
+  if(pet){const tx=P.x-12*P.face+(P.face<0?6:-2),ty=P.y-6+Math.sin(time*5)*2;pet.x+=(tx-pet.x)*Math.min(1,dt*6);pet.y+=(ty-pet.y)*Math.min(1,dt*6);pet.face=P.face}
+  teamHurt=Math.max(0,teamHurt-dt);
+  if(!eachPlayer(()=>stepPlayer(dt)))return;
+  if(rainbow>0){rainbow-=dt;if(rainbow<=0){rainbow=0;eachPlayer(endRainbow)}}
   // golems: more join over time, up to five
   if(rainbow<=0){
     nextGolemT-=dt;
     if(nextGolemT<=0&&golems.length<5){
-      const L=lead();golems.push({x:Math.min(L.x,P.x)-200,y:150,hop:0});nextGolemT=DIFF[diff].addG;beep(98,.4,'sawtooth',.12);
+      const L=lead();golems.push({x:Math.min(L.x,rearX())-200,y:150,hop:0});nextGolemT=DIFF[diff].addG;beep(98,.4,'sawtooth',.12);
       popText(`철골렘 ${golems.length}명!`);
       if(golems.length===5&&!boysShown){boysShown=true;bannerT=3.5;$('banner').hidden=false;const c=$('bannerCv').getContext('2d');c.fillStyle='#bfe6ff';c.fillRect(0,0,20,20);drawHeadTo(c);beep(150,.2,'sawtooth',.1);setTimeout(()=>beep(150,.2,'sawtooth',.1),220)}
     }
@@ -627,16 +661,16 @@ function step(dt){
     if(freeze>0)freeze=Math.max(0,freeze-dt);
     else{
       golems.sort((a,b)=>b.x-a.x);
-      golems.forEach((gm,i)=>{let gs=base*(pushItem?.25:1);if(P.x-gm.x>220)gs*=1.8;gm.x+=gs*dt;if(i>0)gm.x=Math.min(gm.x,golems[i-1].x-24)});
+      golems.forEach((gm,i)=>{let gs=base*(pushItem?.25:1);if(rearX()-gm.x>220)gs*=1.8;gm.x+=gs*dt;if(i>0)gm.x=Math.min(gm.x,golems[i-1].x-24)});
     }
     for(const gm of golems){
       const under=plats.find(p=>gm.x+10>=p.x&&gm.x+10<=p.x+p.w);
       if(under){gm.y+=(under.y-gm.y)*Math.min(1,dt*12);gm.hop=Math.max(0,gm.hop-dt*60)}else gm.hop=Math.min(14,gm.hop+dt*60);
     }
     const L=lead();
-    if(L.x+21>=P.x){caught(L);return}
+    if(L.x+21>=rearX()){if(duo&&hearts>1)duoCaught();else{caught(L);return}}
     // push item shows up when a golem is right behind you
-    if(!pushItem&&pushCd<=0&&P.x-L.x<55){pushItem={taps:0,need:10,t:6};beast=null;fireballs=[];$('pushBtn').hidden=false;pushUI();beep(880,.08);popText('밀기 버튼을 연타해요!',1.2)}
+    if(!pushItem&&pushCd<=0&&rearX()-L.x<55){pushItem={taps:0,need:10,t:6};beast=null;fireballs=[];$('pushBtn').hidden=false;pushUI();beep(880,.08);popText('밀기 버튼을 연타해요!',1.2)}
   }
   pushCalm=Math.max(0,pushCalm-dt);
   if(pushItem){pushItem.t-=dt;if(pushItem.t<=0){pushItem=null;pushCd=3;pushCalm=1;$('pushBtn').hidden=true;popText('앗, 못 밀었어요!',1)}}
@@ -651,7 +685,7 @@ function step(dt){
       beast.x-=105*dt;
       const under=plats.find(p=>beast.x+24>=p.x&&beast.x+24<=p.x+p.w);
       if(under){beast.y+=(under.y-beast.y)*Math.min(1,dt*14);beast.hop=Math.max(0,beast.hop-dt*70)}else beast.hop=Math.min(16,beast.hop+dt*70);
-      if(hurtT<=0&&overlap(beast.x+4,beast.y-beast.hop-24,42,24)){hurt();P.vy=-200;P.x-=6;P.ground=false;beep(90,.3,'sawtooth',.18);if(state!=='play')return}
+      if(!eachPlayer(()=>{if(hurtT<=0&&overlap(beast.x+4,beast.y-beast.hop-24,42,24)){hurt();P.vy=-200;P.x-=6;P.ground=false;beep(90,.3,'sawtooth',.18)}}))return;
       if(Math.floor(beast.t*6)!==Math.floor((beast.t-dt)*6))beep(70+rnd()*20,.06,'square',.06);
     }
     if(beast.x<cam-50)beast=null;
@@ -666,19 +700,15 @@ function step(dt){
   }
   fade=Math.max(0,fade-dt*1.4);
   for(const f of fxs){f.life-=dt;f.vy+=200*dt;f.x+=f.vx*dt;f.y+=f.vy*dt}fxs=fxs.filter(f=>f.life>0);
-  for(const p of plats)if(p.door){const dx=p.x+p.door.x;if(overlap(dx+2,p.y-22,10,22)){p.door=null;enterDoor(p)}}
+  eachPlayer(()=>{for(const p of plats)if(p.door){const dx=p.x+p.door.x;if(overlap(dx+2,p.y-22,10,22)){p.door=null;enterDoor(p);if(duo){const me=P;for(const o of allP())if(o!==me){o.x=me.x-4;o.y=me.y;o.vx=o.vy=0}}}}});
   // fire golems throw embers underground
-  if(world==='under'&&rainbow<=0&&freeze<=0&&!calm()){for(const gm of golems){gm.fireT=(gm.fireT??rr(1.5,3))-dt;if(gm.fireT<=0&&gm.x>cam-30&&P.x-gm.x<260){gm.fireT=rr(2.2,4.2);const sx=gm.x+10,syy=gm.y-44,tx=P.x+P.vx*.6,tt=.9;fireballs.push({x:sx,y:syy,vx:(tx-sx)/tt,vy:(P.y-syy)/tt-.5*GRAV*.6*tt});beep(330,.08,'sawtooth',.06)}}}
-  for(const f of fireballs){f.vy+=GRAV*.6*dt;f.x+=f.vx*dt;f.y+=f.vy*dt;if(hurtT<=0&&overlap(f.x-2,f.y-2,5,5)){f.dead=true;hurt();P.vy=-140;P.ground=false;if(state!=='play')return}if(f.y>WORLD_BOTTOM+20||plats.some(p=>f.x>p.x&&f.x<p.x+p.w&&f.y>p.y))f.dead=true}
+  if(world==='under'&&rainbow<=0&&freeze<=0&&!calm()){for(const gm of golems){gm.fireT=(gm.fireT??rr(1.5,3))-dt;if(gm.fireT<=0&&gm.x>cam-30&&P.x-gm.x<260){gm.fireT=rr(2.2,4.2);const ap=allP(),T=ap[Math.floor(Math.random()*ap.length)],sx=gm.x+10,syy=gm.y-44,tx=T.x+T.vx*.6,tt=.9;fireballs.push({x:sx,y:syy,vx:(tx-sx)/tt,vy:(T.y-syy)/tt-.5*GRAV*.6*tt});beep(330,.08,'sawtooth',.06)}}}
+  for(const f of fireballs){f.vy+=GRAV*.6*dt;f.x+=f.vx*dt;f.y+=f.vy*dt;if(!eachPlayer(()=>{if(!f.dead&&hurtT<=0&&overlap(f.x-2,f.y-2,5,5)){f.dead=true;hurt();P.vy=-140;P.ground=false}}))return;if(f.y>WORLD_BOTTOM+20||plats.some(p=>f.x>p.x&&f.x<p.x+p.w&&f.y>p.y))f.dead=true}
   fireballs=fireballs.filter(f=>!f.dead);
-  P.anim+=Math.abs(P.vx)*dt;
-  const still=P.ground&&!K.left&&!K.right&&!K.boost;
-  idleT=still?idleT+dt:0;
-  P.taunt=still&&idleT>.5&&P.x-lead().x>150;
-  cam+=((P.x-W*.35)-cam)*Math.min(1,dt*8);
+  const camT=duo?(rearX()+frontX())/2-W*.45:P.x-W*.35;cam+=(camT-cam)*Math.min(1,dt*8);
+  if(duo)for(const q of allP()){if(q.x<cam+2)q.x=cam+2;if(q.x>cam+W-12)q.x=cam+W-12}
   if(cam<-130)cam=-130;
   genTo(cam+W+200);
-  if(P.y>WORLD_BOTTOM+20){hurt(true);if(state!=='play')return;const p=safe&&plats.includes(safe)?safe:plats.find(q=>q.x+q.w>cam+20)||plats[0];P.x=p.x+2;P.y=p.y-P.h;P.vx=P.vy=0;for(const gm of golems)if(gm.x>P.x-90)gm.x=P.x-90}
 }
 function enterDoor(p){
   fade=1;beep(392,.12,'triangle',.15);setTimeout(()=>beep(523,.12,'triangle',.15),100);setTimeout(()=>beep(784,.25,'triangle',.15),200);
@@ -708,6 +738,7 @@ function drawHeadTo(c){
   f(5,15,6,1,'#1d2433');f(11,14,3,1,'#1d2433');f(14,13,1,1,'#1d2433');
 }
 function hurt(force){
+  if(duo){if(teamHurt>0&&hurtT<=0){hurtT=1;return}if(hurtT<=0||force)teamHurt=1}
   if(shield>0&&!force)return;
   if(hurtT>0&&!force)return;
   if(hurtT>0)return;
@@ -910,6 +941,7 @@ function drawHero(){
     R(bx-1,by-1,11,11,'#1d2433');R(bx,by,9,9,'#fff');R(bx+3,by+9,3,2,'#1d2433');R(bx+4,by+9,1,1,'#fff');
     R(bx+2,by+2,2,5,'#e5483b');R(bx+2,by+6,5,1,'#e5483b');
   }
+  if(duo){const mk=PCOL[pIdx];R(x+2,y-7,8,3,'#1d2433');R(x+3,y-6,6,1,mk);R(x+4,y-5,4,1,mk);R(x+5,y-4,2,1,mk)}
   if(beam>0&&golems.length&&stunKind!=='heart'&&stunKind!=='flower'){const L=lead(),gx=Math.round(L.x-cam)+20,yy=y+(stunKind==='butterfly'?1:7);ctx.globalAlpha=Math.min(1,beam*3);R(Math.min(gx,x),yy,Math.abs(x-gx),3,beamCol);R(Math.min(gx,x),yy+1,Math.abs(x-gx),1,'#fff');ctx.globalAlpha=1}
 }
 function draw(){
@@ -921,7 +953,7 @@ function draw(){
   for(const f of fireballs){const x=Math.round(f.x-cam),y=sy(f.y),k=Math.floor(time*12)%2;R(x-3,y-3,6,6,'#c0392b');R(x-2,y-2,4,4,'#ff7a1a');R(x-1,y-1,2,2,'#fff3b0');R(x+2+k,y-1,2,1,'#ffb03c');R(x+3,y+1-k,2,1,'#ff5a1a')}
   if(pushItem&&golems.length){const L=lead(),gx=Math.round(L.x-cam)+20,gy=sy(L.y)-24,k=Math.floor(time*20)%2;for(let i=0;i<3;i++)R(gx+6+i*3+k,gy-6+i*5,3,1,'#fff')}
   drawOthers();
-  drawHero();
+  drawHero();if(duo)for(let i=0;i<PS.length;i++){swapP(i);try{drawHero()}finally{swapP(i)}}
   drawPet();
   for(const f of fxs){const x=Math.round(f.x-cam),y=sy(f.y);
     if(f.k==='heart')miniHeart(x,y,'#ffd23f');
@@ -944,6 +976,7 @@ function hud(){
   $('frz').hidden=!(freeze>0);if(freeze>0)$('frz').textContent=(stunKind==='ice'?'❄ 얼음 ':'💫 기절 ')+freeze.toFixed(1)+'초';
   const hk=hearts+'|'+maxH;if(hud.k!==hk){hud.k=hk;$('hearts').innerHTML=Array.from({length:maxH},(_,i)=>`<svg viewBox="0 0 7 6" shape-rendering="crispEdges" class="${i<hearts?'':'empty'}"><path d="M1 0h2v1h1V0h2v1h1v2H6v1H5v1H4v1H3V5H2V4H1V3H0V1h1z" fill="${i<hearts?'#ff3b5c':'#fff'}" stroke="#1d2433" stroke-width=".4"/></svg>`).join('')}
   $('bar').classList.toggle('low',stamina<25);
+  $('stam2row').hidden=!duo;if(duo)[...$('stam2row').querySelectorAll('.bar')].forEach((b,j)=>{const o=PS[j];if(!o)return;b.firstChild.style.width=o.stamina+'%';b.classList.toggle('low',o.stamina<25)});
   $('zapB').hidden=!(zap>0);if(zap>0)$('zapB').textContent='⚡ '+zap.toFixed(1)+'초';
   $('shdB').hidden=!(shield>0);if(shield>0)$('shdB').textContent='🛡 '+shield.toFixed(1)+'초';
   if(NET.on){const t=giftTarget();const gb=$('giftBtn');gb.hidden=!t;if(t){gb.disabled=hearts<2||giftCd>0;gb.textContent=giftCd>0?'❤ 보냈어요':'❤ '+t.name+'에게 하트'}}else $('giftBtn').hidden=true;
@@ -966,6 +999,7 @@ const setBtn=(k,on)=>{const b=document.querySelector(`.cb[data-k="${k}"]`);if(b)
 addEventListener('keydown',e=>{
   if(miniOn){if(e.code==='ArrowLeft'||e.code==='KeyA')MK.left=true;if(e.code==='ArrowRight'||e.code==='KeyD')MK.right=true;return}
   if(state!=='play')return;
+  if(duoKey(e,true))return;
   if(e.code==='Space'||e.code==='ArrowUp'||e.code==='KeyW'){if(!e.repeat)jumpQ=true;setBtn('jump',true);e.preventDefault();return}
   if(e.code==='KeyE'||e.code==='KeyQ'){useUlt();return}
   if(e.code==='KeyR'){summonPet();return}
@@ -975,6 +1009,7 @@ addEventListener('keydown',e=>{
   if(e.code==='Escape'||e.code==='KeyP')pause();
 });
 addEventListener('keyup',e=>{
+  if(duoKey(e,false))return;
   if(e.code==='ArrowLeft'||e.code==='KeyA')MK.left=false;if(e.code==='ArrowRight'||e.code==='KeyD')MK.right=false;
   if(e.code==='Space'||e.code==='ArrowUp'||e.code==='KeyW'){setBtn('jump',false);return}
   const k=keyMap[e.code];if(k){K[k]=false;setBtn(k,false)}
@@ -996,6 +1031,51 @@ function giftTarget(){let best=null;for(const [id,p] of Object.entries(NET.playe
 function giveHeart(){if(state!=='play'||!NET.on||hearts<2||giftCd>0)return;const t=giftTarget();if(!t)return;hearts--;giftCd=4;sendAll({type:'gift',to:t.id,name:myName()});t.st.h++;popText(t.name+'에게 하트를 줬어요 ❤',1.3);beep(1318,.08);setTimeout(()=>beep(988,.12),80)}
 $('giftBtn').addEventListener('pointerdown',e=>{e.preventDefault();giveHeart()});
 addEventListener('blur',()=>{K={left:false,right:false,boost:false};MK.left=MK.right=false;document.querySelectorAll('.cb').forEach(b=>b.classList.remove('on'))});
+
+const DUO2={ArrowLeft:'left',ArrowRight:'right',ArrowDown:'boost'};
+function duoKey(e,down){
+  const P2S=PS[0];if(!duo||!P2S)return false;
+  if(DUO2[e.code]){P2S.K[DUO2[e.code]]=down;e.preventDefault();return true}
+  if(e.code==='ArrowUp'){if(down&&!e.repeat)P2S.jumpQ=true;e.preventDefault();return true}
+  if(e.code==='Enter'){if(down&&!e.repeat)ultN(0);e.preventDefault();return true}
+  if(e.code==='ShiftRight'){if(down&&!e.repeat)pushTap();e.preventDefault();return true}
+  if(e.code==='KeyS'){K.boost=down;setBtn('boost',down);return true}
+  if(e.code==='Space'&&down){if(!e.repeat)jumpQ=true;e.preventDefault();return true}
+  return false;
+}
+// ---------- game controllers (Gamepad API): 1st pad = 1P, 2nd pad = 2P ----------
+const padPrev={};
+function toast(t){const el=$('padToast');el.textContent=t;el.hidden=false;clearTimeout(toast.t);toast.t=setTimeout(()=>el.hidden=true,2500)}
+function padLoop(){
+  let gps=[];try{gps=[...(navigator.getGamepads?navigator.getGamepads():[])].filter(g=>g&&g.connected)}catch(e){}
+  gps.forEach((g,i)=>{
+    const b=k=>!!(g.buttons[k]&&g.buttons[k].pressed),ax=g.axes[0]||0,ay=g.axes[1]||0;
+    const s={left:ax<-.45||b(14),right:ax>.45||b(15),jump:b(0)||b(12),boost:b(1)||b(5)||b(7)||b(13)||ay>.6,ult:b(2),push:b(3),pet:b(4)||b(6),start:b(9),sel:b(8)};
+    const pv=padPrev[g.index]||{};padPrev[g.index]=s;const ed=k=>s[k]&&!pv[k];
+    // 1~2 players: pad 1 = 1P, pad 2 = 2P. 3~4 players: keyboard has 1P/2P, pad 1 = 3P, pad 2 = 4P
+    const who=duo&&nP>2?i+2:(duo?i:0);if(duo&&who>=nP)return;
+    const slot=who-1,O=slot>=0?PS[slot]:null;
+    if(state==='play'){
+      const KK=O?O.K:K;
+      for(const k of ['left','right','boost'])if(s[k]!==!!pv[k]){KK[k]=s[k];if(!O)setBtn(k,s[k])}
+      if(ed('jump')){if(O)O.jumpQ=true;else jumpQ=true}
+      if(ed('ult')){if(O)ultN(slot);else useUlt()}
+      if(ed('push'))pushTap();
+      if(ed('pet'))summonPet();
+      if(ed('start'))pause();
+    }else if(state==='pause'){if(ed('start')||ed('jump')){$('paused').hidden=true;go()}}
+    else if(state==='over'){if(ed('jump')&&!$('retryBtn').disabled)$('retryBtn').click();else if(ed('ult')&&!$('reviveBtn').hidden)revive();else if(ed('start'))home()}
+    else if(state==='idle'&&!$('start').hidden&&['shop','mini','settings','multi','replay','charSel'].every(id=>!$(id)||$(id).hidden)){
+      if(ed('jump')||ed('start'))begin('easy');else if(ed('push'))begin('hard');else if(ed('sel'))$('duoBtn').click();
+    }
+  });
+  requestAnimationFrame(padLoop);
+}
+addEventListener('gamepadconnected',e=>{toast(`🎮 조이스틱 ${e.gamepad.index+1}번 연결됐어요!`);if(!padLoop.on){padLoop.on=1;requestAnimationFrame(padLoop)}});
+addEventListener('gamepaddisconnected',e=>{toast(`🎮 조이스틱 ${e.gamepad.index+1}번 연결이 끊겼어요`)});
+function renderDuo(){const b=$('duoBtn');b.setAttribute('aria-pressed',nOn>1);b.textContent='👥 같이 하기: '+nOn+'명';$('duoHelp').hidden=nOn<2}
+$('duoBtn').onclick=()=>{nOn=nOn%4+1;LS.set('golemN',nOn);renderDuo();beep(880,.06)};
+renderDuo();
 
 // ---------- flow ----------
 let timers=[];
@@ -1029,6 +1109,7 @@ function revive(){
   hearts=maxH;hurtT=2.5;overWhy='';caughtBy=null;
   let p=safe&&plats.includes(safe)?safe:plats.find(q=>q.x+q.w>P.x)||plats[plats.length-1];
   if(P.y>WORLD_BOTTOM||!P.ground){P.x=p.x+2;P.y=p.y-P.h}P.vx=P.vy=0;
+  if(duo)PS.forEach(o=>{o.P.x=P.x-4;o.P.y=P.y;o.P.vx=o.P.vy=0;o.hurtT=2.5});
   for(const gm of golems)gm.x=Math.min(gm.x,P.x-160);beast=null;fireballs=[];freeze=Math.max(freeze,1.5);stunKind='ice';
   $('over').hidden=true;popText('부활! 다시 달려요!',1.5);
   if(REC.mr)recResume();else recStart();
@@ -1039,7 +1120,7 @@ $('reviveBtn').onclick=revive;
 const show=txt=>{const s=$('countText');s.textContent=txt;s.classList.remove('pop');void s.offsetWidth;s.classList.add('pop')};
 let startSeed=0;
 function begin(d,sd){
-  diff=d;startSeed=sd||0;$('multi').hidden=true;$('start').hidden=true;$('over').hidden=true;$('game').hidden=false;
+  diff=d;startSeed=sd||0;nP=NET.on?1:nOn;duo=nP>1;const kb=document.querySelector('.keys');kb.classList.toggle('duo',duo);kb.textContent=duo?'1P: A D 이동 · W 점프 · S 부스터 · E 필살기 · F 밀기 | 2P: ← → 이동 · ↑ 점프 · ↓ 부스터 · Enter 필살기 · 오른쪽 Shift 밀기'+(nP>2?' | 3P·4P: 조이스틱':''):'← → 이동 · 스페이스 점프 · 시프트 부스터 · E 필살기 · F 밀기';$('multi').hidden=true;$('start').hidden=true;$('over').hidden=true;$('game').hidden=false;
   const b=$('diffBadge');b.textContent=DIFF[d].name;b.style.background=DIFF[d].col;
   recDiscard();actx();resize();reset();draw();hud();state='count';
   $('count').hidden=false;
@@ -1256,7 +1337,7 @@ $('charBtn').onclick=()=>{renderChars();$('charSel').hidden=false};
 $('closeChar').onclick=()=>{$('charSel').hidden=true;showBest()};
 $('cgrid').addEventListener('click',e=>{const b=e.target.closest('.ccard');if(!b)return;charId=b.dataset.ch;LS.set('golemChar',charId);beep(988,.08);renderChars()});
 showBest();
-window.__g={set charId(v){charId=v},NET,enterDoor,set underStart(v){underStart=v},set py(v){P.y=v},get world(){return world},set px(v){P.x=v},get fireballs(){return fireballs},get coins(){return coins},get dias(){return dias},get freeze(){return freeze},get P(){return P},get hearts(){return hearts},get golems(){return golems},get plats(){return plats},get K(){return K},get stamina(){return stamina},get state(){return state},get rainbow(){return rainbow},get beast(){return beast},get pushItem(){return pushItem},startRainbow,set ult(v){ult=v},useUlt,set nextGolemT(v){nextGolemT=v},set beastT(v){beastT=v},get zap(){return zap},get shield(){return shield},get pet(){return pet},summonPet,giveHeart,revive,REC,get inv(){return inv},get pets(){return pets},set hearts(v){hearts=v},pushTap,get pushCd(){return pushCd}};
+window.__g={set charId(v){charId=v},NET,enterDoor,set underStart(v){underStart=v},set py(v){P.y=v},get world(){return world},set px(v){P.x=v},get fireballs(){return fireballs},get coins(){return coins},get dias(){return dias},get freeze(){return freeze},get P(){return P},get hearts(){return hearts},get golems(){return golems},get plats(){return plats},get K(){return K},get stamina(){return stamina},get state(){return state},get rainbow(){return rainbow},get beast(){return beast},get pushItem(){return pushItem},startRainbow,set ult(v){ult=v},useUlt,set nextGolemT(v){nextGolemT=v},set beastT(v){beastT=v},get zap(){return zap},get shield(){return shield},get pet(){return pet},summonPet,giveHeart,revive,REC,get inv(){return inv},get pets(){return pets},set hearts(v){hearts=v},get duo(){return duo},get PS(){return PS},get nP(){return nP},pushTap,get pushCd(){return pushCd}};
 }
 </script>
 <script>if('serviceWorker' in navigator)addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}));</script>
