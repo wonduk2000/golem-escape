@@ -73,6 +73,9 @@ h1{font:400 clamp(40px,9vw,76px)/1.05 "Black Han Sans",sans-serif;margin:0;color
 .coins i{width:14px;height:14px;background:#ffc93c;border:2px solid #b07a00;border-radius:50%;display:block}
 .zap{margin-left:8px;background:#fff3a0;border:3px solid var(--ink);border-radius:6px;padding:1px 8px;font-size:15px;color:#8a6a00}
 .shd{margin-left:8px;background:#e0f7ff;border:3px solid var(--ink);border-radius:6px;padding:1px 8px;font-size:15px;color:#1f6f9b}
+.pushB{position:absolute;left:50%;transform:translateX(-50%);bottom:calc(env(safe-area-inset-bottom,0px) + 110px);z-index:7;font:400 26px/1.1 "Black Han Sans",sans-serif;background:#ff8c1a;color:#fff;border:4px solid var(--ink);border-radius:16px;box-shadow:0 6px 0 var(--ink);padding:12px 26px;min-width:200px;cursor:pointer;touch-action:manipulation;-webkit-tap-highlight-color:transparent;animation:wob .35s ease-in-out infinite alternate;background-image:linear-gradient(90deg,#ffd23f var(--pp,0%),transparent var(--pp,0%))}
+.pushB small{display:block;font:16px "Jua",sans-serif}
+.pushB.hit{transform:translateX(-50%) translateY(4px) scale(.96);box-shadow:0 2px 0 var(--ink)}
 .fbtns{position:absolute;right:max(16px,env(safe-area-inset-right,0px));top:calc(env(safe-area-inset-top,0px) + 70px);display:flex;flex-direction:column;gap:8px;z-index:6;align-items:flex-end}
 .fbtns .btn{font-size:17px;padding:.3em .8em;border-radius:10px}
 .fbtns .petB{background:#b58cff;color:#fff;animation:glow .6s ease-in-out infinite alternate}
@@ -218,6 +221,7 @@ h1{font:400 clamp(40px,9vw,76px)/1.05 "Black Han Sans",sans-serif;margin:0;color
     <div class="diffBadge" id="diffBadge"></div>
     <div class="famHud" id="famHud" hidden></div>
     <div id="tags"></div>
+    <button class="pushB" id="pushBtn" hidden>연타! 밀기<small>0 / 10</small></button>
     <div class="fbtns"><button class="btn petB" id="petBtn" hidden>펫 소환!</button><button class="btn giftB" id="giftBtn" hidden>❤ 하트 주기</button></div>
     <div class="gdist" id="gdist" hidden></div>
     <div class="banner" id="banner" hidden><canvas id="bannerCv" width="20" height="20"></canvas><b>ㅋㅋ 우린 다섯명이다<br>철골철골 보이즈</b></div>
@@ -468,7 +472,7 @@ let diff='easy',plats=[],P,cam=0,K={left:false,right:false,boost:false},jumpQ=fa
 let world='over',nextDoorX=4000,underStart=0,exitPlaced=false,doorPlaced=false,fireballs=[],fade=0;
 let stunKind='ice',beamCol='#9fe3ff',fxs=[];
 let zap=0,shield=0,pet=null,petReady=false,petBeam=0,giftCd=0;
-let golems=[],nextGolemT=0,boysShown=false,rainbow=0,skyItems=[],beast=null,beastT=0,pushItem=null,pushCd=0,ult=0,beam=0,popT=0,bannerT=0;
+let golems=[],nextGolemT=0,boysShown=false,rainbow=0,skyItems=[],beast=null,beastT=0,pushItem=null,pushCd=0,pushCalm=0,ult=0,beam=0,popT=0,bannerT=0;
 const rnd=()=>(seed=seed*16807%2147483647)/2147483647;
 const rr=(a,b)=>a+(b-a)*rnd();
 let mseed=7;const mrnd=()=>(mseed=mseed*16807%2147483647)/2147483647;const mrr=(a,b)=>a+(b-a)*mrnd();
@@ -521,11 +525,20 @@ function reset(){
   stamina=100;time=0;cam=0;camY=0;idleT=0;hearts=maxH;coins=0;dias=0;freeze=0;hurtT=0;overWhy='';safe=plats[0];
   world='over';nextDoorX=4000;underStart=0;exitPlaced=false;doorPlaced=false;fireballs=[];fade=0;
   golems=[{x:-58,y:150,hop:0}];nextGolemT=DIFF[diff].addG;boysShown=false;
-  rainbow=0;skyItems=[];beast=null;beastT=rr(...DIFF[diff].beast);pushItem=null;pushCd=0;beam=0;popT=0;bannerT=0;
+  rainbow=0;skyItems=[];beast=null;beastT=rr(...DIFF[diff].beast);pushItem=null;pushCd=0;pushCalm=0;$('pushBtn').hidden=true;beam=0;popT=0;bannerT=0;
   K={left:false,right:false,boost:false};jumpQ=false;
   document.querySelectorAll('.cb').forEach(b=>b.classList.remove('on'));
   $('banner').hidden=true;$('pop').hidden=true;
   genTo(W+400);
+}
+const calm=()=>!!pushItem||pushCalm>0;
+function pushUI(){const b=$('pushBtn');if(!pushItem)return;b.style.setProperty('--pp',pushItem.taps/pushItem.need*100+'%');b.querySelector('small').textContent=`${pushItem.taps} / ${pushItem.need}`}
+function pushTap(){
+  if(!pushItem||state!=='play')return;
+  pushItem.taps++;for(const gm of golems)gm.x-=4;beep(160+pushItem.taps*30,.05,'square',.12);
+  const b=$('pushBtn');b.classList.add('hit');setTimeout(()=>b.classList.remove('hit'),70);
+  if(pushItem.taps>=pushItem.need){pushItem=null;pushCd=7;pushCalm=1.5;b.hidden=true;for(const gm of golems)gm.x-=130;beep(140,.15,'square',.2);setTimeout(()=>beep(90,.25,'square',.2),80);popText('퍽! 밀어버렸다!')}
+  else pushUI();
 }
 const popText=(t,s=1.2)=>{$('pop').textContent=t;$('pop').hidden=false;popT=s};
 
@@ -594,7 +607,7 @@ function step(dt){
   hurtT=Math.max(0,hurtT-dt);
   for(const p of plats){
     if(P.ground&&P.y+P.h===p.y&&P.x+P.w>p.x&&P.x<p.x+p.w&&!(p.spike!=null&&Math.abs(P.x-(p.x+p.spike))<14))safe=p;
-    if(p.spike!=null&&hurtT<=0){const sx=p.x+p.spike;if(P.x<sx+8&&P.x+P.w>sx&&P.y+P.h>p.y-7&&P.y<p.y){hurt();P.vy=-170;P.ground=false;if(state!=='play')return}}
+    if(p.spike!=null&&hurtT<=0&&!calm()){const sx=p.x+p.spike;if(P.x<sx+8&&P.x+P.w>sx&&P.y+P.h>p.y-7&&P.y<p.y){hurt();P.vy=-170;P.ground=false;if(state!=='play')return}}
     if(p.items)for(const it of p.items){
       if(it.got)continue;const hx=p.x+it.x;
       if(it.t==='rainbow'){if(P.ground&&P.y+P.h===p.y&&P.x<hx+10&&P.x+P.w>hx&&rainbow<=0){it.got=true;startRainbow()}continue}
@@ -614,7 +627,7 @@ function step(dt){
     if(freeze>0)freeze=Math.max(0,freeze-dt);
     else{
       golems.sort((a,b)=>b.x-a.x);
-      golems.forEach((gm,i)=>{let gs=base;if(P.x-gm.x>220)gs*=1.8;gm.x+=gs*dt;if(i>0)gm.x=Math.min(gm.x,golems[i-1].x-24)});
+      golems.forEach((gm,i)=>{let gs=base*(pushItem?.25:1);if(P.x-gm.x>220)gs*=1.8;gm.x+=gs*dt;if(i>0)gm.x=Math.min(gm.x,golems[i-1].x-24)});
     }
     for(const gm of golems){
       const under=plats.find(p=>gm.x+10>=p.x&&gm.x+10<=p.x+p.w);
@@ -623,9 +636,10 @@ function step(dt){
     const L=lead();
     if(L.x+21>=P.x){caught(L);return}
     // push item shows up when a golem is right behind you
-    if(!pushItem&&pushCd<=0&&P.x-L.x<55){pushItem={x:P.x+16*P.face+(P.face>0?0:-6),y:P.y+4,t:4};beep(880,.08);popText('밀어내기 아이템!',1)}
+    if(!pushItem&&pushCd<=0&&P.x-L.x<55){pushItem={taps:0,need:10,t:6};beast=null;fireballs=[];$('pushBtn').hidden=false;pushUI();beep(880,.08);popText('밀기 버튼을 연타해요!',1.2)}
   }
-  if(pushItem){pushItem.t-=dt;if(pushItem.t<=0){pushItem=null;pushCd=3}else if(overlap(pushItem.x,pushItem.y,8,8)){pushItem=null;pushCd=7;for(const gm of golems)gm.x-=130;beep(140,.15,'square',.2);setTimeout(()=>beep(90,.25,'square',.2),80);popText('퍽! 밀어버렸다!')}}
+  pushCalm=Math.max(0,pushCalm-dt);
+  if(pushItem){pushItem.t-=dt;if(pushItem.t<=0){pushItem=null;pushCd=3;pushCalm=1;$('pushBtn').hidden=true;popText('앗, 못 밀었어요!',1)}}
   // destroyer beast: pops in from the right and charges at you
   if(beast){
     if(pet&&!beast.petDone&&beast.t>1.2){beast.petDone=true;
@@ -642,7 +656,7 @@ function step(dt){
     }
     if(beast.x<cam-50)beast=null;
   }else if(rainbow<=0){
-    beastT-=dt;
+    if(!calm())beastT-=dt;
     if(beastT<=0){
       const ahead=plats.filter(p=>p.x+p.w>cam+W-10);
       const p=ahead[0]||plats[plats.length-1];
@@ -654,7 +668,7 @@ function step(dt){
   for(const f of fxs){f.life-=dt;f.vy+=200*dt;f.x+=f.vx*dt;f.y+=f.vy*dt}fxs=fxs.filter(f=>f.life>0);
   for(const p of plats)if(p.door){const dx=p.x+p.door.x;if(overlap(dx+2,p.y-22,10,22)){p.door=null;enterDoor(p)}}
   // fire golems throw embers underground
-  if(world==='under'&&rainbow<=0&&freeze<=0){for(const gm of golems){gm.fireT=(gm.fireT??rr(1.5,3))-dt;if(gm.fireT<=0&&gm.x>cam-30&&P.x-gm.x<260){gm.fireT=rr(2.2,4.2);const sx=gm.x+10,syy=gm.y-44,tx=P.x+P.vx*.6,tt=.9;fireballs.push({x:sx,y:syy,vx:(tx-sx)/tt,vy:(P.y-syy)/tt-.5*GRAV*.6*tt});beep(330,.08,'sawtooth',.06)}}}
+  if(world==='under'&&rainbow<=0&&freeze<=0&&!calm()){for(const gm of golems){gm.fireT=(gm.fireT??rr(1.5,3))-dt;if(gm.fireT<=0&&gm.x>cam-30&&P.x-gm.x<260){gm.fireT=rr(2.2,4.2);const sx=gm.x+10,syy=gm.y-44,tx=P.x+P.vx*.6,tt=.9;fireballs.push({x:sx,y:syy,vx:(tx-sx)/tt,vy:(P.y-syy)/tt-.5*GRAV*.6*tt});beep(330,.08,'sawtooth',.06)}}}
   for(const f of fireballs){f.vy+=GRAV*.6*dt;f.x+=f.vx*dt;f.y+=f.vy*dt;if(hurtT<=0&&overlap(f.x-2,f.y-2,5,5)){f.dead=true;hurt();P.vy=-140;P.ground=false;if(state!=='play')return}if(f.y>WORLD_BOTTOM+20||plats.some(p=>f.x>p.x&&f.x<p.x+p.w&&f.y>p.y))f.dead=true}
   fireballs=fireballs.filter(f=>!f.dead);
   P.anim+=Math.abs(P.vx)*dt;
@@ -905,7 +919,7 @@ function draw(){
   for(const it of skyItems)if(!it.got)drawItem(it.t,Math.round(it.x-cam),sy(it.y)+(Math.floor(time*3+it.x)%2),it.x);
   drawBeast();
   for(const f of fireballs){const x=Math.round(f.x-cam),y=sy(f.y),k=Math.floor(time*12)%2;R(x-3,y-3,6,6,'#c0392b');R(x-2,y-2,4,4,'#ff7a1a');R(x-1,y-1,2,2,'#fff3b0');R(x+2+k,y-1,2,1,'#ffb03c');R(x+3,y+1-k,2,1,'#ff5a1a')}
-  if(pushItem){const x=Math.round(pushItem.x-cam),y=sy(pushItem.y)+(Math.floor(time*6)%2);R(x-1,y-1,10,10,'#1d2433');R(x,y,8,8,'#ff8c1a');R(x+1,y+3,2,2,'#fff');R(x+3,y+2,1,4,'#fff');R(x+4,y+3,3,2,'#fff')}
+  if(pushItem&&golems.length){const L=lead(),gx=Math.round(L.x-cam)+20,gy=sy(L.y)-24,k=Math.floor(time*20)%2;for(let i=0;i<3;i++)R(gx+6+i*3+k,gy-6+i*5,3,1,'#fff')}
   drawOthers();
   drawHero();
   drawPet();
@@ -955,6 +969,7 @@ addEventListener('keydown',e=>{
   if(e.code==='Space'||e.code==='ArrowUp'||e.code==='KeyW'){if(!e.repeat)jumpQ=true;setBtn('jump',true);e.preventDefault();return}
   if(e.code==='KeyE'||e.code==='KeyQ'){useUlt();return}
   if(e.code==='KeyR'){summonPet();return}
+  if(e.code==='KeyF'&&!e.repeat){pushTap();return}
   if(e.code==='KeyG'){giveHeart();return}
   const k=keyMap[e.code];if(k){K[k]=true;setBtn(k,true);e.preventDefault()}
   if(e.code==='Escape'||e.code==='KeyP')pause();
@@ -975,6 +990,7 @@ document.querySelectorAll('.cb[data-k]').forEach(b=>{
 $('ultBtn').addEventListener('pointerdown',e=>{e.preventDefault();useUlt()});
 function summonPet(){if(state!=='play'||!petReady||pet)return;pet={x:P.x-14,y:P.y-20,face:1};$('petBtn').hidden=true;popText(petDef(pets.sel).name+' 소환!',1.3);beep(659,.08,'triangle',.15);setTimeout(()=>beep(988,.08,'triangle',.15),70);setTimeout(()=>beep(1318,.2,'triangle',.15),140);for(let i=0;i<10;i++)fxs.push({k:'flower',x:pet.x+4,y:pet.y+4,vx:(Math.random()-.5)*120,vy:-Math.random()*120,life:.5})}
 $('petBtn').addEventListener('pointerdown',e=>{e.preventDefault();summonPet()});
+$('pushBtn').addEventListener('pointerdown',e=>{e.preventDefault();pushTap()});
 // family: give one of my hearts to the teammate who needs it most
 function giftTarget(){let best=null;for(const [id,p] of Object.entries(NET.players)){if(id===NET.id||!p.st||p.st.dead||!(p.st.h<p.st.mh))continue;if(!best||p.st.h<best.st.h)best={id,name:p.name||'가족',st:p.st}}return best}
 function giveHeart(){if(state!=='play'||!NET.on||hearts<2||giftCd>0)return;const t=giftTarget();if(!t)return;hearts--;giftCd=4;sendAll({type:'gift',to:t.id,name:myName()});t.st.h++;popText(t.name+'에게 하트를 줬어요 ❤',1.3);beep(1318,.08);setTimeout(()=>beep(988,.12),80)}
@@ -1240,7 +1256,7 @@ $('charBtn').onclick=()=>{renderChars();$('charSel').hidden=false};
 $('closeChar').onclick=()=>{$('charSel').hidden=true;showBest()};
 $('cgrid').addEventListener('click',e=>{const b=e.target.closest('.ccard');if(!b)return;charId=b.dataset.ch;LS.set('golemChar',charId);beep(988,.08);renderChars()});
 showBest();
-window.__g={set charId(v){charId=v},NET,enterDoor,set underStart(v){underStart=v},set py(v){P.y=v},get world(){return world},set px(v){P.x=v},get fireballs(){return fireballs},get coins(){return coins},get dias(){return dias},get freeze(){return freeze},get P(){return P},get hearts(){return hearts},get golems(){return golems},get plats(){return plats},get K(){return K},get stamina(){return stamina},get state(){return state},get rainbow(){return rainbow},get beast(){return beast},get pushItem(){return pushItem},startRainbow,set ult(v){ult=v},useUlt,set nextGolemT(v){nextGolemT=v},set beastT(v){beastT=v},get zap(){return zap},get shield(){return shield},get pet(){return pet},summonPet,giveHeart,revive,REC,get inv(){return inv},get pets(){return pets},set hearts(v){hearts=v}};
+window.__g={set charId(v){charId=v},NET,enterDoor,set underStart(v){underStart=v},set py(v){P.y=v},get world(){return world},set px(v){P.x=v},get fireballs(){return fireballs},get coins(){return coins},get dias(){return dias},get freeze(){return freeze},get P(){return P},get hearts(){return hearts},get golems(){return golems},get plats(){return plats},get K(){return K},get stamina(){return stamina},get state(){return state},get rainbow(){return rainbow},get beast(){return beast},get pushItem(){return pushItem},startRainbow,set ult(v){ult=v},useUlt,set nextGolemT(v){nextGolemT=v},set beastT(v){beastT=v},get zap(){return zap},get shield(){return shield},get pet(){return pet},summonPet,giveHeart,revive,REC,get inv(){return inv},get pets(){return pets},set hearts(v){hearts=v},pushTap,get pushCd(){return pushCd}};
 }
 </script>
 <script>if('serviceWorker' in navigator)addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}));</script>
