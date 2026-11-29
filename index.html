@@ -168,6 +168,8 @@ h1{font:400 clamp(40px,9vw,76px)/1.05 "Black Han Sans",sans-serif;margin:0;color
 .ccard canvas{width:60px;height:80px;image-rendering:pixelated}
 .ccard b{font:400 18px/1.1 "Black Han Sans",sans-serif}
 .ccard small{font-size:13px;color:#556;line-height:1.3}
+.ccard{position:relative}.ccard .who{position:absolute;top:4px;left:4px;display:flex;gap:2px}.ccard .who i{font:400 12px/1 "Black Han Sans",sans-serif;font-style:normal;color:#fff;border-radius:4px;padding:2px 4px;border:2px solid var(--ink)}
+#cHint{color:#556}
 .ccard[aria-pressed=true]{background:#fff6c2;box-shadow:0 0 0 4px #ffc93c}
 .menu .btn.chr{background:#ff8fc0;color:#fff}
 @media(max-width:600px){.cgrid{grid-template-columns:repeat(2,minmax(0,1fr))}}
@@ -215,7 +217,7 @@ h1{font:400 clamp(40px,9vw,76px)/1.05 "Black Han Sans",sans-serif;margin:0;color
       <button class="btn duo" id="duoBtn" aria-pressed="false">👥 같이 하기: 1명</button>
       <button class="btn" id="setBtn">설정</button>
     </div>
-    <div class="keyHelp" id="duoHelp" hidden><b class="p1">1P</b> A D 이동 · W 점프 · S 부스터 · E 필살기 · F 밀기<br><b class="p2">2P</b> ← → 이동 · ↑ 점프 · ↓ 부스터 · Enter 필살기 · 오른쪽 Shift 밀기<br><b style='color:#3cb371'>3P</b> <b style='color:#ffb703'>4P</b> 조이스틱 1번, 2번 (2명일 땐 조이스틱 1번 = 1P, 2번 = 2P)<br>🎮 스틱/십자키 이동 · A 점프 · B 부스터 · X 필살기 · Y 밀기 · LB 펫 · Start 멈추기</div>
+    <div class="keyHelp" id="duoHelp" hidden><b class="p1">1P</b> A D 이동 · W 점프 · S 부스터 · E 필살기 · F 밀기<br><b class="p2">2P</b> ← → 이동 · ↑ 점프 · ↓ 부스터 · Enter 필살기 · 오른쪽 Shift 밀기<br>🎮 조이스틱은 키보드가 안 맡은 자리를 맡아요 (2명 + 조이스틱 1개 = 2P, 4명이면 조이스틱 1번 = <b style='color:#3cb371'>3P</b>, 2번 = <b style='color:#ffb703'>4P</b>)<br>🎮 스틱/십자키 이동 · A 점프 · B 부스터 · X 필살기 · Y 밀기 · LB 펫 · Start 멈추기<br>⚠ 조이스틱은 앱 링크(크롬·엣지)에서 연결 후 버튼을 한 번 눌러야 잡혀요. 미리보기 화면에선 안 될 수 있어요.</div>
   </section>
   <div class="padToast" id="padToast" hidden></div>
 
@@ -309,7 +311,10 @@ h1{font:400 clamp(40px,9vw,76px)/1.05 "Black Han Sans",sans-serif;margin:0;color
   <div id="charSel" hidden>
     <div class="panel">
       <h2>캐릭터 고르기</h2>
+      <div class="tabs" id="cTabs" hidden></div>
+      <div class="msg" id="cHint" hidden></div>
       <div class="cgrid" id="cgrid"></div>
+      <button class="btn" id="cGo" hidden>시작!</button>
       <button class="btn" id="closeChar">닫기</button>
     </div>
   </div>
@@ -458,6 +463,7 @@ const CHARS=[
 const SPR={};CHARS.forEach(c=>SPR[c.id]=mkChar(c.body,c.leg));
 let charId=LS.get('golemChar','ribbon');if(!SPR[charId])charId='ribbon';
 const CH=()=>CHARS.find(c=>c.id===charId);
+let pChars=LS.get('golemChars',[]);if(!Array.isArray(pChars))pChars=[];
 const HERO_OLD={
  stand:["....r....r..","....rrRrrr..","..kkkrrrkk..",".kkkkkkkkkk.",".kssssssskk.",".ksesssesk..",".kssssssskk.",".kssmmsssk..","..bbbbbbb...",".sbbbbbbbs..",".sbBbbbBbs..","..bbbbbbb...","..bbbbbbb...","...dd.dd....","...dd.dd....","...kk.kk...."],
  walk:["....r....r..","....rrRrrr..","..kkkrrrkk..",".kkkkkkkkkk.",".kssssssskk.",".ksesssesk..",".kssssssskk.",".kssmmsssk..","..bbbbbbb...",".sbbbbbbbs..",".sbBbbbBbs..","..bbbbbbb...","..bbbbbbb...","..dd...dd...",".dd.....dd..",".kk.....kk.."],
@@ -544,7 +550,7 @@ function reset(){
   K={left:false,right:false,boost:false};jumpQ=false;
   document.querySelectorAll('.cb').forEach(b=>b.classList.remove('on'));
   $('banner').hidden=true;$('pop').hidden=true;
-  PS=[];if(duo){const i=CHARS.findIndex(c=>c.id===charId);for(let j=1;j<nP;j++)PS.push({P:{...P,x:20-j*9},K:{left:false,right:false,boost:false},jumpQ:false,stamina:100,idleT:0,safe:plats[0],boostSnd:0,hurtT:0,zap:0,charId:CHARS[(i+j)%CHARS.length].id})}
+  PS=[];if(duo){const i=CHARS.findIndex(c=>c.id===charId);for(let j=1;j<nP;j++)PS.push({P:{...P,x:20-j*9},K:{left:false,right:false,boost:false},jumpQ:false,stamina:100,idleT:0,safe:plats[0],boostSnd:0,hurtT:0,zap:0,charId:SPR[pChars[j]]?pChars[j]:CHARS[(i+j)%CHARS.length].id})}
   $('stam2row').innerHTML=PS.map((_,j)=>`<span style="color:${PCOL[j+1]}">${j+2}P</span><div class="bar"><i></i></div>`).join('');
   genTo(W+400);
 }
@@ -1049,11 +1055,15 @@ function toast(t){const el=$('padToast');el.textContent=t;el.hidden=false;clearT
 function padLoop(){
   let gps=[];try{gps=[...(navigator.getGamepads?navigator.getGamepads():[])].filter(g=>g&&g.connected)}catch(e){}
   gps.forEach((g,i)=>{
-    const b=k=>!!(g.buttons[k]&&g.buttons[k].pressed),ax=g.axes[0]||0,ay=g.axes[1]||0;
-    const s={left:ax<-.45||b(14),right:ax>.45||b(15),jump:b(0)||b(12),boost:b(1)||b(5)||b(7)||b(13)||ay>.6,ult:b(2),push:b(3),pet:b(4)||b(6),start:b(9),sel:b(8)};
+    const b=k=>!!(g.buttons[k]&&(g.buttons[k].pressed||g.buttons[k].value>.5)),ax=g.axes[0]||0,ay=g.axes[1]||0;
+    // non-standard pads: d-pad often shows up as axes 6/7 or a hat switch on axis 9
+    let hl=false,hr=false;if(g.mapping!=='standard'){const h=g.axes[9];if(typeof h==='number'&&h<1.1){hr=h>-.8&&h<-.05;hl=h>.3&&h<1.05}if((g.axes[6]||0)<-.5)hl=true;if((g.axes[6]||0)>.5)hr=true}
+    const s={left:ax<-.45||b(14)||hl,right:ax>.45||b(15)||hr,jump:b(0)||b(12),boost:b(1)||b(5)||b(7)||b(13)||ay>.6,ult:b(2),push:b(3),pet:b(4)||b(6),start:b(9),sel:b(8)};
     const pv=padPrev[g.index]||{};padPrev[g.index]=s;const ed=k=>s[k]&&!pv[k];
     // 1~2 players: pad 1 = 1P, pad 2 = 2P. 3~4 players: keyboard has 1P/2P, pad 1 = 3P, pad 2 = 4P
-    const who=duo&&nP>2?i+2:(duo?i:0);if(duo&&who>=nP)return;
+    // pads take the spare seats: keyboard plays 1P/2P, pads fill the rest (2 people + 1 pad: pad = 2P)
+    const n=state==='idle'?nOn:nP,many=n>1,base=Math.max(n-gps.length,n>2?2:0),who=many?base+i:0;if(many&&who>=n)return;
+    if(charsOpen()){if(ed('left'))cycleChar(who,-1);else if(ed('right'))cycleChar(who,1);else if((ed('jump')||ed('start'))&&cPending)startFromChars();return}
     const slot=who-1,O=slot>=0?PS[slot]:null;
     if(state==='play'){
       const KK=O?O.K:K;
@@ -1065,13 +1075,15 @@ function padLoop(){
       if(ed('start'))pause();
     }else if(state==='pause'){if(ed('start')||ed('jump')){$('paused').hidden=true;go()}}
     else if(state==='over'){if(ed('jump')&&!$('retryBtn').disabled)$('retryBtn').click();else if(ed('ult')&&!$('reviveBtn').hidden)revive();else if(ed('start'))home()}
-    else if(state==='idle'&&!$('start').hidden&&['shop','mini','settings','multi','replay','charSel'].every(id=>!$(id)||$(id).hidden)){
-      if(ed('jump')||ed('start'))begin('easy');else if(ed('push'))begin('hard');else if(ed('sel'))$('duoBtn').click();
+    else if(state==='idle'&&!$('start').hidden&&['shop','mini','settings','multi','replay'].every(id=>!$(id)||$(id).hidden)){
+      if(ed('jump')||ed('start'))pickThenBegin('easy');else if(ed('push'))pickThenBegin('hard');else if(ed('sel'))$('duoBtn').click();
     }
   });
   requestAnimationFrame(padLoop);
 }
-addEventListener('gamepadconnected',e=>{toast(`🎮 조이스틱 ${e.gamepad.index+1}번 연결됐어요!`);if(!padLoop.on){padLoop.on=1;requestAnimationFrame(padLoop)}});
+addEventListener('gamepadconnected',e=>{let c=1;try{c=[...navigator.getGamepads()].filter(g=>g&&g.connected).length}catch(_){}const n=state==='idle'?nOn:nP,base=n>1?Math.max(n-c,n>2?2:0):0;toast(`🎮 조이스틱 ${c}번 연결됐어요!`+(n>1?` (${Math.min(n,base+c)}P)`:''));if(!padLoop.on){padLoop.on=1;requestAnimationFrame(padLoop)}});
+// keep polling from the start: some browsers only report pads through getGamepads()
+padLoop.on=1;requestAnimationFrame(padLoop);
 addEventListener('gamepaddisconnected',e=>{toast(`🎮 조이스틱 ${e.gamepad.index+1}번 연결이 끊겼어요`)});
 function renderDuo(){const b=$('duoBtn');b.setAttribute('aria-pressed',nOn>1);b.textContent='👥 같이 하기: '+nOn+'명';$('duoHelp').hidden=nOn<2}
 $('duoBtn').onclick=()=>{nOn=nOn%4+1;LS.set('golemN',nOn);renderDuo();beep(880,.06)};
@@ -1150,8 +1162,9 @@ $('pauseBtn').onclick=pause;
 $('resumeBtn').onclick=()=>{$('paused').hidden=true;go()};
 $('homeBtn').onclick=home;$('home2Btn').onclick=home;
 $('retryBtn').onclick=()=>{if(NET.on){if(NET.host)netStart(diff)}else begin(diff)};
-$('easyBtn').onclick=()=>begin('easy');
-$('hardBtn').onclick=()=>begin('hard');
+function pickThenBegin(d){if(nOn>1&&!NET.on){cPending=d;cWho=0;renderChars();$('charSel').hidden=false}else begin(d)}
+$('easyBtn').onclick=()=>pickThenBegin('easy');
+$('hardBtn').onclick=()=>pickThenBegin('hard');
 
 // ---------- shop ----------
 const ITEMS=[
@@ -1329,13 +1342,31 @@ $('mLeave').onclick=()=>netLeave();
 $('mEasy').onclick=()=>netStart('easy');$('mHard').onclick=()=>netStart('hard');
 $('myName').addEventListener('change',myName);
 // ---------- character select ----------
+let cWho=0,cPending='';
+const charOf=w=>w===0?charId:(SPR[pChars[w]]?pChars[w]:CHARS[(CHARS.findIndex(c=>c.id===charId)+w)%CHARS.length].id);
+function setCharOf(w,id){if(w===0){charId=id;LS.set('golemChar',id)}else{pChars[w]=id;LS.set('golemChars',pChars)}}
 function renderChars(){
-  $('cgrid').innerHTML=CHARS.map(c=>`<button class="ccard" data-ch="${c.id}" aria-pressed="${c.id===charId}"><canvas width="12" height="16"></canvas><b>${c.name}</b><small>${c.desc}</small></button>`).join('');
+  const multi=nOn>1;$('cTabs').hidden=!multi;$('cHint').hidden=!multi;$('cGo').hidden=!cPending;
+  if(cWho>=nOn)cWho=0;
+  if(multi){$('cTabs').innerHTML=Array.from({length:nOn},(_,w)=>`<button data-w="${w}" aria-selected="${w===cWho}" style="${w===cWho?'background:'+PCOL[w]+';color:#fff':''}">${w+1}P</button>`).join('');
+    $('cHint').textContent='위에서 몇 P인지 고르고 캐릭터를 눌러요. 키보드: 1P는 A D, 2P는 ← →, 조이스틱은 스틱으로 바꿔요.'}
+  $('cgrid').innerHTML=CHARS.map(c=>{const who=multi?Array.from({length:nOn},(_,w)=>w).filter(w=>charOf(w)===c.id).map(w=>`<i style="background:${PCOL[w]}">${w+1}P</i>`).join(''):'';
+    return `<button class="ccard" data-ch="${c.id}" aria-pressed="${c.id===charOf(cWho)}"><span class="who">${who}</span><canvas width="12" height="16"></canvas><b>${c.name}</b><small>${c.desc}</small></button>`}).join('');
   [...$('cgrid').querySelectorAll('.ccard')].forEach(btn=>{const c=btn.querySelector('canvas').getContext('2d');const rows=SPR[btn.dataset.ch].stand;rows.forEach((row,j)=>{for(let i=0;i<12;i++){const k=row[i];if(k!=='.'){c.fillStyle=PAL[k];c.fillRect(i,j,1,1)}}})});
 }
-$('charBtn').onclick=()=>{renderChars();$('charSel').hidden=false};
-$('closeChar').onclick=()=>{$('charSel').hidden=true;showBest()};
-$('cgrid').addEventListener('click',e=>{const b=e.target.closest('.ccard');if(!b)return;charId=b.dataset.ch;LS.set('golemChar',charId);beep(988,.08);renderChars()});
+function cycleChar(w,d){if(w>=nOn)return;const i=CHARS.findIndex(c=>c.id===charOf(w));setCharOf(w,CHARS[(i+d+CHARS.length)%CHARS.length].id);cWho=w;beep(880,.05);renderChars()}
+function charsOpen(){return !$('charSel').hidden}
+function startFromChars(){if(!cPending)return;const d=cPending;cPending='';$('charSel').hidden=true;begin(d)}
+$('cTabs').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;cWho=+b.dataset.w;renderChars()});
+$('cGo').onclick=startFromChars;
+$('charBtn').onclick=()=>{cPending='';renderChars();$('charSel').hidden=false};
+$('closeChar').onclick=()=>{cPending='';$('charSel').hidden=true;showBest()};
+$('cgrid').addEventListener('click',e=>{const b=e.target.closest('.ccard');if(!b)return;setCharOf(cWho,b.dataset.ch);beep(988,.08);if(nOn>1&&cWho<nOn-1)cWho++;renderChars()});
+// keyboard on the character screen
+addEventListener('keydown',e=>{if(!charsOpen()||e.repeat)return;const m={KeyA:[0,-1],KeyD:[0,1],ArrowLeft:[1,-1],ArrowRight:[1,1]}[e.code];
+  if(m&&nOn>1){cycleChar(m[0],m[1]);e.preventDefault()}else if(m){cycleChar(0,m[1]);e.preventDefault()}
+  else if((e.code==='Enter'||e.code==='Space')&&cPending){startFromChars();e.preventDefault()}
+  else if(e.code==='Escape')$('closeChar').click()});
 showBest();
 window.__g={set charId(v){charId=v},NET,enterDoor,set underStart(v){underStart=v},set py(v){P.y=v},get world(){return world},set px(v){P.x=v},get fireballs(){return fireballs},get coins(){return coins},get dias(){return dias},get freeze(){return freeze},get P(){return P},get hearts(){return hearts},get golems(){return golems},get plats(){return plats},get K(){return K},get stamina(){return stamina},get state(){return state},get rainbow(){return rainbow},get beast(){return beast},get pushItem(){return pushItem},startRainbow,set ult(v){ult=v},useUlt,set nextGolemT(v){nextGolemT=v},set beastT(v){beastT=v},get zap(){return zap},get shield(){return shield},get pet(){return pet},summonPet,giveHeart,revive,REC,get inv(){return inv},get pets(){return pets},set hearts(v){hearts=v},get duo(){return duo},get PS(){return PS},get nP(){return nP},pushTap,get pushCd(){return pushCd}};
 }
