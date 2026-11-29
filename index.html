@@ -87,6 +87,7 @@ h1{font:400 clamp(40px,9vw,76px)/1.05 "Black Han Sans",sans-serif;margin:0;color
 .fbtns{position:absolute;right:max(16px,env(safe-area-inset-right,0px));top:calc(env(safe-area-inset-top,0px) + 70px);display:flex;flex-direction:column;gap:8px;z-index:6;align-items:flex-end}
 .fbtns .btn{font-size:17px;padding:.3em .8em;border-radius:10px}
 .fbtns .petB{background:#b58cff;color:#fff;animation:glow .6s ease-in-out infinite alternate}
+.fbtns .revN{color:#fff;border-color:var(--ink)}
 .fbtns .giftB{background:#ff7aa8;color:#fff}
 .pbtns{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}
 .item .pc{width:44px;height:44px;border-radius:10px;border:3px solid var(--ink);image-rendering:pixelated;background:#f3ecff}
@@ -236,7 +237,7 @@ h1{font:400 clamp(40px,9vw,76px)/1.05 "Black Han Sans",sans-serif;margin:0;color
     <div class="famHud" id="famHud" hidden></div>
     <div id="tags"></div>
     <button class="pushB" id="pushBtn" hidden>연타! 밀기<small>0 / 10</small></button>
-    <div class="fbtns"><button class="btn petB" id="petBtn" hidden>펫 소환!</button><button class="btn giftB" id="giftBtn" hidden>❤ 하트 주기</button></div>
+    <div class="fbtns"><div id="revBox" style="display:flex;flex-direction:column;gap:8px;align-items:flex-end"></div><button class="btn petB" id="petBtn" hidden>펫 소환!</button><button class="btn giftB" id="giftBtn" hidden>❤ 하트 주기</button></div>
     <div class="gdist" id="gdist" hidden></div>
     <div class="banner" id="banner" hidden><canvas id="bannerCv" width="20" height="20"></canvas><b>ㅋㅋ 우린 다섯명이다<br>철골철골 보이즈</b></div>
     <div class="popT" id="pop" hidden></div>
@@ -596,6 +597,20 @@ const allP=()=>[P,...PS.map(o=>o.P)];
 const liveP=()=>{const l=allP().filter(q=>!q.out);return l.length?l:[P]};
 const rearX=()=>Math.min(...liveP().map(q=>q.x));
 const frontX=()=>Math.max(...liveP().map(q=>q.x));
+// instant revive for a knocked-out teammate: uses a 부활템 if owned, otherwise 60 coins
+const REV_COST=60;
+const pOut=w=>duo&&(w===0?P.out:PS[w-1]&&PS[w-1].P.out);
+function reviveP(w){
+  if(state!=='play'||!pOut(w))return;
+  let how='';if(inv.revive>0){inv.revive--;LS.set('golemInv',inv);how='부활템'}else if(bank.coins>=REV_COST){bank.coins=bank.coins-REV_COST;how='코인 '+REV_COST}else{popText(`코인이 모자라요! (${REV_COST}개 필요)`,1.2);beep(140,.15,'square',.1);return}
+  const lv=liveP().filter(q=>!q.out),f=lv.length?lv.reduce((a,q)=>q.x>a.x?q:a,lv[0]):P;
+  const fix=()=>{P.out=false;hearts=maxH;hurtT=2.5;stamina=100;P.x=f.x-4;P.y=f.y-2;P.vx=P.vy=0;K.left=K.right=K.boost=false};
+  if(w===0)fix();else{swapP(w-1);try{fix()}finally{swapP(w-1)}}
+  popText(`${w+1}P 부활! (${how})`,1.4);beep(523,.1);setTimeout(()=>beep(784,.1),90);setTimeout(()=>beep(1046,.25),180);renderRev(true);
+}
+function renderRev(force){const outs=[];for(let w=0;w<nP;w++)if(pOut(w))outs.push(w);const key=outs.join(',')+'|'+(inv.revive>0);if(!force&&renderRev.k===key)return;renderRev.k=key;
+  $('revBox').innerHTML=outs.map(w=>`<button class="btn revN" data-rev="${w}" style="background:${PCOL[w]}">${w+1}P 부활 (${inv.revive>0?'부활템':'코인 '+REV_COST})</button>`).join('')}
+$('revBox').addEventListener('pointerdown',e=>{const b=e.target.closest('[data-rev]');if(!b)return;e.preventDefault();reviveP(+b.dataset.rev)});
 // the rear player gets caught: loses one of their own hearts and pops back next to the leader
 function duoCaught(L){const ps=allP(),lv=liveP();let r=lv[0],f=lv[0];for(const q of lv){if(q.x<r.x)r=q;if(q.x>f.x)f=q}
   const ri=ps.indexOf(r),hit=()=>{if(hearts<=1&&lv.length===1){caught(L);return}hearts--;hurtT=2;beep(150,.3,'sawtooth',.15);
@@ -754,7 +769,7 @@ function hurt(force){
   if(hurtT>0&&!force)return;
   if(hurtT>0)return;
   hearts--;hurtT=1.5;beep(180,.25,'square',.15);
-  if(hearts<=0){hearts=0;if(duo){P.out=true;popText((pIdx+1)+'P 탈락!',1.3);if(allP().every(q=>q.out))gameOver('hearts')}else gameOver('hearts')}
+  if(hearts<=0){hearts=0;if(duo){P.out=true;popText((pIdx+1)+'P 탈락! 부활 버튼이나 점프 키로 살려요',1.6);if(allP().every(q=>q.out))gameOver('hearts')}else gameOver('hearts')}
 }
 let caughtBy=null;
 function caught(g){
@@ -989,6 +1004,7 @@ function hud(){
   const hk=hearts+'|'+maxH;if(hud.k!==hk){hud.k=hk;$('hearts').innerHTML=Array.from({length:maxH},(_,i)=>`<svg viewBox="0 0 7 6" shape-rendering="crispEdges" class="${i<hearts?'':'empty'}"><path d="M1 0h2v1h1V0h2v1h1v2H6v1H5v1H4v1H3V5H2V4H1V3H0V1h1z" fill="${i<hearts?'#ff3b5c':'#fff'}" stroke="#1d2433" stroke-width=".4"/></svg>`).join('')}
   $('bar').classList.toggle('low',stamina<25);
   $('stam2row').hidden=!duo;if(duo)[...$('stam2row').querySelectorAll('.pg')].forEach((g,j)=>{const o=PS[j];if(!o)return;const b=g.querySelector('.bar');b.firstChild.style.width=o.stamina+'%';b.classList.toggle('low',o.stamina<25);g.querySelector('.ph').textContent=o.P.out?'탈락':'❤'+o.hearts;const u=g.querySelector('.pu');u.textContent=o.ult>=100?'필살기!':'필살 '+Math.floor(o.ult)+'%';u.classList.toggle('rdy',o.ult>=100)});
+  if(duo)renderRev();else if(renderRev.k){renderRev.k='';$('revBox').innerHTML=''}
   if(duo){const u=$('ultBtn');if(P.out){u.style.setProperty('--c','0%');u.classList.remove('ready')}}
   $('zapB').hidden=!(zap>0);if(zap>0)$('zapB').textContent='⚡ '+zap.toFixed(1)+'초';
   $('shdB').hidden=!(shield>0);if(shield>0)$('shdB').textContent='🛡 '+shield.toFixed(1)+'초';
@@ -1012,6 +1028,7 @@ const setBtn=(k,on)=>{const b=document.querySelector(`.cb[data-k="${k}"]`);if(b)
 addEventListener('keydown',e=>{
   if(miniOn){if(e.code==='ArrowLeft'||e.code==='KeyA')MK.left=true;if(e.code==='ArrowRight'||e.code==='KeyD')MK.right=true;return}
   if(state!=='play')return;
+  if(duo&&!e.repeat){const w={KeyW:0,Space:0,ArrowUp:1}[e.code];if(w!=null&&pOut(w)){reviveP(w);e.preventDefault();return}}
   if(duoKey(e,true))return;
   if(e.code==='Space'||e.code==='ArrowUp'||e.code==='KeyW'){if(!e.repeat)jumpQ=true;setBtn('jump',true);e.preventDefault();return}
   if(e.code==='KeyE'||e.code==='KeyQ'){useUlt();return}
@@ -1075,7 +1092,7 @@ function padLoop(){
     if(state==='play'){
       const KK=O?O.K:K;
       for(const k of ['left','right','boost'])if(s[k]!==!!pv[k]){KK[k]=s[k];if(!O)setBtn(k,s[k])}
-      if(ed('jump')){if(O)O.jumpQ=true;else jumpQ=true}
+      if(ed('jump')&&pOut(Math.max(0,who)))reviveP(Math.max(0,who));else if(ed('jump')){if(O)O.jumpQ=true;else jumpQ=true}
       if(ed('ult')){if(O)ultN(slot);else useUlt()}
       if(ed('push'))pushTap();
       if(ed('pet'))summonPet();
