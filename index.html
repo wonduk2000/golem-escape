@@ -106,7 +106,7 @@ h1{font:400 clamp(40px,9vw,76px)/1.05 "Black Han Sans",sans-serif;margin:0;color
 .ppan.p4{right:max(16px,env(safe-area-inset-right,0px));top:calc(env(safe-area-inset-top,0px) + 190px)}
 #game.duo .fbtns{top:calc(env(safe-area-inset-top,0px) + 310px)}
 #game.duo .famHud,#game.duo .stam.p2{display:none!important}
-.courseB{position:absolute;left:50%;top:calc(env(safe-area-inset-top,0px) + 54px);transform:translateX(-50%);background:rgba(29,36,51,.85);color:#fff;border:3px solid #fff;border-radius:8px;padding:3px 12px;font-size:15px;z-index:5;white-space:nowrap}
+.courseB{position:absolute;left:50%;top:auto;bottom:calc(env(safe-area-inset-bottom,0px) + 140px);transform:translateX(-50%);background:rgba(29,36,51,.85);color:#fff;border:3px solid #fff;border-radius:8px;padding:3px 12px;font-size:15px;z-index:5;white-space:nowrap}
 .pushB{position:absolute;left:50%;transform:translateX(-50%);bottom:calc(env(safe-area-inset-bottom,0px) + 110px);z-index:7;font:400 26px/1.1 "Black Han Sans",sans-serif;background:#ff8c1a;color:#fff;border:4px solid var(--ink);border-radius:16px;box-shadow:0 6px 0 var(--ink);padding:12px 26px;min-width:200px;cursor:pointer;touch-action:manipulation;-webkit-tap-highlight-color:transparent;animation:wob .35s ease-in-out infinite alternate;background-image:linear-gradient(90deg,#ffd23f var(--pp,0%),transparent var(--pp,0%))}
 .pushB small{display:block;font:16px "Jua",sans-serif}
 .pushB.hit{transform:translateX(-50%) translateY(4px) scale(.96);box-shadow:0 2px 0 var(--ink)}
@@ -552,7 +552,7 @@ const MONS=[
  {n:'번개골렘',I:'#5c6b8a',D:'#3a4560',L:'#7a8aaa',eye:'#ffe14d',acc:'bolt',th:['#8a6a00','#ffe14d','#ffffff']},
  {n:'북극곰',I:'#f4f6f8',D:'#c9d3dc',L:'#ffffff',eye:'#1d2433',acc:'none',bear:true}
 ];
-let speedT0=0;
+let speedT0=0,runsDone=+LS.get('golemRuns',0)||0,mergeT=0;
 let bombs=[],mines=[],helper=null,space=null,spaceLater=false,petAutoT=0,bearPoseOv=null;
 let gameMode=LS.get('golemMode','stage')==='race'?'race':'stage',course=null,underDone=false,courseN=0;
 const curEnv=()=>course?ENVS[course.e]:null;
@@ -607,7 +607,7 @@ function genTo(x){
     const place=(t,iw)=>{for(let k=0;k<8;k++){const x0=Math.round(mrr(3,w-iw-3));if(x0>=2&&free(x0,iw)&&!np.items.some(o=>Math.abs(o.x-x0)<iw+3)){np.items.push({t,x:x0,got:false});return true}}return false};
     if(world==='over'&&w>=20&&mrnd()<.045)place('rainbow',10);
     const r=mrnd();
-    if(r<.05)place('heart',7);else if(r<.11)place('ice',7);else if(r<.125)place('dia',7);else if(r<.165)place('bolt',7);else if(r<.18&&world==='over'&&gameMode!=='race')place('ship',8);
+    if(r<.05)place('heart',7);else if(r<.11)place('ice',7);else if(r<.125)place('dia',7);else if(r<.165)place('bolt',7);else if(r<.172&&world==='over'&&gameMode!=='race'&&runsDone>=20)place('ship',8);
     if(mrnd()<.35){const n=1+Math.floor(mrnd()*3);for(let k=0;k<n;k++)place('coin',5)}
     plats.push(np);
   }
@@ -628,7 +628,7 @@ function reset(){
   LS.set('golemInv',inv);
   stamina=100;time=0;cam=0;camY=0;idleT=0;hearts=maxH;coins=0;dias=0;freeze=0;hurtT=0;overWhy='';safe=plats[0];
   world='over';nextDoorX=4000;underStart=0;exitPlaced=false;doorPlaced=false;fireballs=[];fade=0;course=null;underDone=false;courseN=0;speedT0=0;$('courseB').hidden=true;
-  golems=[{x:-58,y:150,hop:0}];nextGolemT=DIFF[diff].addG;boysShown=false;
+  golems=[{x:-58,y:150,hop:0,lv:1}];mergeT=0;$('banner').querySelector('b').innerHTML='ㅋㅋ 우린 다섯명이다<br>철골철골 보이즈';nextGolemT=DIFF[diff].addG;boysShown=false;
   rainbow=0;skyItems=[];beast=null;beastT=rr(...DIFF[diff].beast);pushItem=null;pushCd=0;pushCalm=0;$('pushBtn').hidden=true;beam=0;popT=0;bannerT=0;
   K={left:false,right:false,boost:false};jumpQ=false;
   document.querySelectorAll('.cb').forEach(b=>b.classList.remove('on'));
@@ -782,23 +782,25 @@ function step(dt){
   // golems: more join over time, up to five
   if(rainbow<=0){
     nextGolemT-=dt;
-    if(nextGolemT<=0&&golems.length<5){
-      const L=lead();golems.push({x:Math.min(L.x,rearX())-200,y:150,hop:0});nextGolemT=DIFF[diff].addG;beep(98,.4,'sawtooth',.12);
-      popText(`철골렘 ${golems.length}명!`);
-      if(golems.length===5&&!boysShown){boysShown=true;bannerT=3.5;$('banner').hidden=false;const c=$('bannerCv').getContext('2d');c.fillStyle='#bfe6ff';c.fillRect(0,0,20,20);drawHeadTo(c);beep(150,.2,'sawtooth',.1);setTimeout(()=>beep(150,.2,'sawtooth',.1),220)}
+    if(nextGolemT<=0&&golems.length<9&&mergeT<=0){
+      const L=lead();golems.push({x:Math.min(L.x,rearX())-200,y:150,hop:0,lv:1});nextGolemT=DIFF[diff].addG;beep(98,.4,'sawtooth',.12);
+      const n1=golems.filter(q=>(q.lv||1)===1).length;popText(`철골렘 ${n1}명!`);
+      if(n1===5)mergeT=2.4;
+      if(n1===5){boysShown=true;$('banner').querySelector('b').innerHTML='ㅋㅋ 우린 다섯명이다<br>철골철골 보이즈';bannerT=3.5;$('banner').hidden=false;const c=$('bannerCv').getContext('2d');c.fillStyle='#bfe6ff';c.fillRect(0,0,20,20);drawHeadTo(c);beep(150,.2,'sawtooth',.1);setTimeout(()=>beep(150,.2,'sawtooth',.1),220)}
     }
+    if(mergeT>0){mergeT-=dt;if(mergeT<=0)mergeGolems()}
     const g=GOLEM[diff];const base=g.base+Math.min(time-speedT0,underDone?30:90)*g.grow;
     if(freeze>0)freeze=Math.max(0,freeze-dt);
     else{
       golems.sort((a,b)=>b.x-a.x);
-      golems.forEach((gm,i)=>{let gs=base*(pushItem?.25:1)*(gm.slow>0?.35:1);if(rearX()-gm.x>220)gs*=1.8;gm.x+=gs*dt;if(i>0)gm.x=Math.min(gm.x,golems[i-1].x-24)});
+      golems.forEach((gm,i)=>{let gs=base*(pushItem?.25:1)*(gm.slow>0?.35:1);if(rearX()-gm.x>220)gs*=1.8;gm.x+=gs*dt;if(i>0)gm.x=Math.min(gm.x,golems[i-1].x-10-14*Math.max(gScale(gm),gScale(golems[i-1])))});
     }
     for(const gm of golems){
       const under=plats.find(p=>gm.x+10>=p.x&&gm.x+10<=p.x+p.w);
       if(under){gm.y+=(under.y-gm.y)*Math.min(1,dt*12);gm.hop=Math.max(0,gm.hop-dt*60)}else gm.hop=Math.min(14,gm.hop+dt*60);
     }
     const L=lead();
-    if(L.x+21>=rearX()){if(duo){duoCaught(L);if(state!=='play')return}else{caught(L);return}}
+    if(L.x+10+11*gScale(L)>=rearX()){if(duo){duoCaught(L);if(state!=='play')return}else{caught(L);return}}
     // push item shows up when a golem is right behind you
     if(!pushItem&&pushCd<=0&&rearX()-L.x<55){pushItem={taps:0,need:10,t:6};beast=null;fireballs=[];$('pushBtn').hidden=false;pushUI();beep(880,.08);popText('밀기 버튼을 연타해요!',1.2)}
   }
@@ -894,12 +896,21 @@ function drawHeadTo(c){
 function hurt(force){
   if(shield>0&&!force)return;
   if(hurtT>0&&!force)return;
-  if(!force&&helper&&pIdx===0&&helper.cd<=0&&!space){const h=helpDef();helper.cd=h.cd;helper.flash=.6;hurtT=1;popText(h.name+'가 막아줬어요! 🛡',1.1);beep(988,.08,'triangle',.15);setTimeout(()=>beep(1318,.12,'triangle',.12),70);return}
+  if(!force&&helper&&pIdx===0&&helper.cd<=0&&!space&&Math.random()<.4){const h=helpDef();helper.cd=h.cd*.5;popText(h.name+'가 놓쳤어요! 😵',1)}
+  else if(!force&&helper&&pIdx===0&&helper.cd<=0&&!space){const h=helpDef();helper.cd=h.cd;helper.flash=.6;hurtT=1;popText(h.name+'가 막아줬어요! 🛡',1.1);beep(988,.08,'triangle',.15);setTimeout(()=>beep(1318,.12,'triangle',.12),70);return}
   if(hurtT>0)return;
   hearts--;hurtT=1.5;beep(180,.25,'square',.15);
   if(hearts<=0){hearts=0;if(duo){P.out=true;popText((pIdx+1)+'P 탈락! 부활 버튼이나 점프 키로 살려요',1.6);if(allP().every(q=>q.out))gameOver('hearts')}else gameOver('hearts')}
 }
 let caughtBy=null;
+const gScale=g=>g.lv===3?2.1:g.lv===2?1.5:1;
+function mergeGolems(){
+  for(const lv of [1,2]){const grp=golems.filter(q=>(q.lv||1)===lv);if(grp.length<5)continue;
+    const front=grp.reduce((a,q)=>q.x>a.x?q:a,grp[0]);golems=golems.filter(q=>!grp.includes(q));golems.push({x:front.x,y:front.y,hop:0,lv:lv+1});
+    for(let i=0;i<20;i++)fxs.push({k:'orange',x:front.x+10,y:front.y-30,vx:(Math.random()-.5)*200,vy:-Math.random()*200,life:.6})}
+  bannerT=3.5;$('banner').hidden=false;$('banner').querySelector('b').innerHTML='철골렘 합체<br>으하하하!';const c=$('bannerCv').getContext('2d');c.fillStyle='#bfe6ff';c.fillRect(0,0,20,20);drawHeadTo(c);
+  popText('철골렘 합체 으하하하!',2);flash=.4;beep(98,.3,'sawtooth',.18);setTimeout(()=>beep(130,.3,'sawtooth',.18),200);setTimeout(()=>beep(196,.5,'sawtooth',.18),400);
+}
 function caught(g){
   state='caught';cancelAnimationFrame(raf);music.stop();g.x=P.x-21;caughtBy=g;overWhy='caught';
   draw();hud();recFrame();beep(150,.4,'sawtooth',.15);setTimeout(()=>beep(110,.5,'sawtooth',.15),250);
@@ -1140,8 +1151,9 @@ function drawBeast(){
   ctx.restore();
 }
 function drawGolem(g,smug){
+  const sc=gScale(g);if(sc>1&&!g._s){const ax=Math.round(g.x-cam)+10,ay=Math.round(sy(g.y)-g.hop);ctx.save();ctx.translate(ax,ay);ctx.scale(sc,sc);ctx.translate(-ax,-ay);g._s=1;try{drawGolem(g,smug)}finally{g._s=0;ctx.restore()}return}
   const x=Math.round(g.x-cam),walk=state==='play'&&!g.hop&&!freeze?Math.floor(time*6+g.x)%2:0,b=Math.round(sy(g.y)-g.hop-walk);
-  if(x>W||x<-30)return;
+  if(x>W||x<-30*gScale(g))return;
   const M=curMon(),fire=M===MONS[1],I=M.I,D=M.D,O='#1d2433';
   if(M.bear){drawBear(x,Math.round(sy(g.y)-g.hop),g,smug);return}
   R(x+3,b-10,5,10,O);R(x+12,b-10,5,10,O);R(x+4,b-10,3,9,D);R(x+13,b-10,3,9,D);
@@ -1599,7 +1611,7 @@ function g3Frame(){
   for(const g of golems){const smug=(overWhy==='caught'&&g===caughtBy)||bannerT>0;const bp=mi===10?(state==='play'&&!freeze?Math.floor(time*3+g.x)%2:1):0,key=mi+(smug?'s':'')+(mi===10?'p'+bp:'');
     const h=take(gp,()=>{const g=new T.Group();g.userData.kids={};return g});g3Show1(h,key,()=>golemMesh(mi,smug,bp));
     const walk=state==='play'&&!g.hop&&!freeze?Math.sin(time*12+g.x)*1.2:0;
-    h.position.set(g.x+10,WORLD_BOTTOM-g.y+g.hop+Math.abs(walk)*.6,-6);h.rotation.z=walk*.02;
+    h.position.set(g.x+10,WORLD_BOTTOM-g.y+g.hop+Math.abs(walk)*.6,-6);h.scale.setScalar(gScale(g));h.rotation.z=walk*.02;
     // frozen / stunned look
     let ice=h.userData.ice;if(!ice){ice=new T.Mesh(new T.BoxGeometry(36,48,16),new T.MeshStandardMaterial({color:0xbfeaff,transparent:true,opacity:.45,roughness:.1,metalness:.1,emissive:0x2a6a8a,emissiveIntensity:.3}));ice.position.set(0,24,0);h.add(ice);h.userData.ice=ice}
     ice.visible=freeze>0&&stunKind==='ice'&&!(freeze<1&&Math.floor(freeze*8)%2);
@@ -1712,6 +1724,7 @@ function begin(d,sd){
 function go(){$('count').hidden=true;beep(880,.35);if(state==='count'&&!REC.mr)recStart();else recResume();state='play';music.start();lastT=performance.now();raf=requestAnimationFrame(loop)}
 function pause(){if(state!=='play')return;recPause();state='pause';cancelAnimationFrame(raf);music.stop();$('paused').hidden=false}
 function gameOver(why){
+  runsDone++;LS.set('golemRuns',runsDone);if(runsDone===20)setTimeout(()=>popText('20판 달성! 이제 우주선이 가끔 나와요 🚀',2.5),400);
   overWhy=why;state='over';cancelAnimationFrame(raf);music.stop();recPause();beep(220,.5,'triangle',.2);
   const m=Math.max(0,Math.floor((duo?Math.max(...allP().map(q=>q.x)):P.x)/10)),best=getBest(diff);
   if(m>best)LS.set(bestKey(diff),m);
@@ -1726,7 +1739,9 @@ function gameOver(why){
   $('recBtn').hidden=!(REC.mr||REC.chunks.length);
   $('over').hidden=false;
 }
-function home(){recDiscard();state='idle';overWhy='';cancelAnimationFrame(raf);music.stop();timers.forEach(clearTimeout);['paused','over','game','count'].forEach(i=>$(i).hidden=true);$('start').hidden=false;showBest()}
+function bankRun(){if((state==='play'||state==='pause'||state==='caught')&&(coins||dias)){bank.coins=bank.coins+coins;bank.dia=bank.dia+dias;coins=0;dias=0}}
+addEventListener('pagehide',bankRun);
+function home(){bankRun();recDiscard();state='idle';overWhy='';cancelAnimationFrame(raf);music.stop();timers.forEach(clearTimeout);['paused','over','game','count'].forEach(i=>$(i).hidden=true);$('start').hidden=false;showBest()}
 $('pauseBtn').onclick=pause;
 $('resumeBtn').onclick=()=>{$('paused').hidden=true;go()};
 $('homeBtn').onclick=home;$('home2Btn').onclick=home;
@@ -1947,7 +1962,7 @@ addEventListener('keydown',e=>{if(!charsOpen()||e.repeat)return;const m={KeyA:[0
   else if((e.code==='Enter'||e.code==='Space')&&cPending){startFromChars();e.preventDefault()}
   else if(e.code==='Escape')$('closeChar').click()});
 showBest();
-window.__g={set charId(v){charId=v},NET,enterDoor,set underStart(v){underStart=v},set py(v){P.y=v},get world(){return world},set px(v){P.x=v},get fireballs(){return fireballs},get coins(){return coins},get dias(){return dias},get freeze(){return freeze},get P(){return P},get hearts(){return hearts},get golems(){return golems},get plats(){return plats},get K(){return K},get stamina(){return stamina},get state(){return state},get rainbow(){return rainbow},get beast(){return beast},get pushItem(){return pushItem},startRainbow,set ult(v){ult=v},useUlt,set nextGolemT(v){nextGolemT=v},set beastT(v){beastT=v},get zap(){return zap},get shield(){return shield},get pet(){return pet},summonPet,giveHeart,revive,REC,get inv(){return inv},get pets(){return pets},set hearts(v){hearts=v},get space(){return space},startSpace,set spaceLater(v){spaceLater=v},get helper(){return helper},get bombs(){return bombs},get mines(){return mines},throwBomb,placeMine,get course(){return course},set nextDoorX(v){nextDoorX=v},set underDone(v){underDone=v},get gameMode(){return gameMode},get duo(){return duo},get PS(){return PS},get nP(){return nP},pushTap,get pushCd(){return pushCd}};
+window.__g={set charId(v){charId=v},NET,enterDoor,set underStart(v){underStart=v},set py(v){P.y=v},get world(){return world},set px(v){P.x=v},get fireballs(){return fireballs},get coins(){return coins},get dias(){return dias},get freeze(){return freeze},get P(){return P},get hearts(){return hearts},get golems(){return golems},get plats(){return plats},get K(){return K},get stamina(){return stamina},get state(){return state},get rainbow(){return rainbow},get beast(){return beast},get pushItem(){return pushItem},startRainbow,set ult(v){ult=v},useUlt,set nextGolemT(v){nextGolemT=v},set beastT(v){beastT=v},get zap(){return zap},get shield(){return shield},get pet(){return pet},summonPet,giveHeart,revive,REC,get inv(){return inv},get pets(){return pets},set hearts(v){hearts=v},mergeGolems,set runsDone(v){runsDone=v},get space(){return space},startSpace,set spaceLater(v){spaceLater=v},get helper(){return helper},get bombs(){return bombs},get mines(){return mines},throwBomb,placeMine,get course(){return course},set nextDoorX(v){nextDoorX=v},set underDone(v){underDone=v},get gameMode(){return gameMode},get duo(){return duo},get PS(){return PS},get nP(){return nP},pushTap,get pushCd(){return pushCd}};
 }
 </script>
 <script>if('serviceWorker' in navigator)addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}));</script>
