@@ -539,6 +539,7 @@ const MONS=[
  {n:'황금골렘',I:'#ffc93c',D:'#b07a00',L:'#fff0a0',eye:'#e5483b',acc:'crown'},
  {n:'번개골렘',I:'#5c6b8a',D:'#3a4560',L:'#7a8aaa',eye:'#ffe14d',acc:'bolt',th:['#8a6a00','#ffe14d','#ffffff']}
 ];
+let speedT0=0;
 let gameMode=LS.get('golemMode','stage')==='race'?'race':'stage',course=null,underDone=false,courseN=0;
 const curEnv=()=>course?ENVS[course.e]:null;
 function curMon(){if(world==='under')return MONS[1];return course?MONS[course.m]:MONS[0]}
@@ -579,13 +580,13 @@ function genTo(x){
   while(plats[plats.length-1].x<x){
     const l=plats[plats.length-1];
     const y=Math.max(70,Math.min(165,l.y+Math.round(mrr(d.dy[0],d.dy[1]))));
-    const ev=curEnv(),nx=l.x+l.w+Math.round(mrr(d.gap[0],d.gap[1])*(ev&&ev.gap||1));
+    const ev=curEnv(),nx=l.x+l.w+Math.round(mrr(d.gap[0],d.gap[1])*(ev?.85:1));
     const w=Math.round(mrr(d.w[0],d.w[1])/4)*4,np={x:nx,y,w,seed:Math.floor(mrnd()*1e6)};
     let special=false;
     if(world==='over'&&!doorPlaced&&nx>=nextDoorX){doorPlaced=true;special=true;np.w=Math.max(w,64);np.door={x:np.w-24,kind:'in'}}
     else if(world==='under'&&!exitPlaced&&nx>=underStart+2000){exitPlaced=true;special=true;np.w=104;np.door={x:np.w-24,kind:'out'};np.items=[{t:'coinbag',x:14,got:false},{t:'diabag',x:40,got:false}]}
     if(special){plats.push(np);continue}
-    if(w>=32&&mrnd()<d.spike*(ev&&ev.spike||1))np.spike=Math.round(mrr(12,w-20));
+    if(w>=32&&mrnd()<d.spike*(ev?.5:1))np.spike=Math.round(mrr(12,w-20));
     // items never sit on (or right next to) spikes
     const free=(x0,iw)=>np.spike==null||x0+iw<np.spike-4||x0>np.spike+12;
     np.items=[];
@@ -611,7 +612,7 @@ function reset(){
   zap=0;shield=0;pet=null;petReady=false;petBeam=0;giftCd=0;$('petBtn').hidden=true;
   LS.set('golemInv',inv);
   stamina=100;time=0;cam=0;camY=0;idleT=0;hearts=maxH;coins=0;dias=0;freeze=0;hurtT=0;overWhy='';safe=plats[0];
-  world='over';nextDoorX=4000;underStart=0;exitPlaced=false;doorPlaced=false;fireballs=[];fade=0;course=null;underDone=false;courseN=0;$('courseB').hidden=true;
+  world='over';nextDoorX=4000;underStart=0;exitPlaced=false;doorPlaced=false;fireballs=[];fade=0;course=null;underDone=false;courseN=0;speedT0=0;$('courseB').hidden=true;
   golems=[{x:-58,y:150,hop:0}];nextGolemT=DIFF[diff].addG;boysShown=false;
   rainbow=0;skyItems=[];beast=null;beastT=rr(...DIFF[diff].beast);pushItem=null;pushCd=0;pushCalm=0;$('pushBtn').hidden=true;beam=0;popT=0;bannerT=0;
   K={left:false,right:false,boost:false};jumpQ=false;
@@ -763,7 +764,7 @@ function step(dt){
       popText(`철골렘 ${golems.length}명!`);
       if(golems.length===5&&!boysShown){boysShown=true;bannerT=3.5;$('banner').hidden=false;const c=$('bannerCv').getContext('2d');c.fillStyle='#bfe6ff';c.fillRect(0,0,20,20);drawHeadTo(c);beep(150,.2,'sawtooth',.1);setTimeout(()=>beep(150,.2,'sawtooth',.1),220)}
     }
-    const g=GOLEM[diff];const base=g.base+time*g.grow;
+    const g=GOLEM[diff];const base=g.base+Math.min(time-speedT0,underDone?30:90)*g.grow;
     if(freeze>0)freeze=Math.max(0,freeze-dt);
     else{
       golems.sort((a,b)=>b.x-a.x);
@@ -809,7 +810,7 @@ function step(dt){
   eachPlayer(()=>{for(const p of plats)if(p.door){const dx=p.x+p.door.x;if(overlap(dx+2,p.y-22,10,22)){p.door=null;enterDoor(p);if(duo){const me=P;for(const o of allP())if(o!==me){o.x=me.x-4;o.y=me.y;o.vx=o.vy=0}}}}});
   // fire golems throw embers underground
   const thr=world==='under'?MONS[1].th:(course&&MONS[course.m].th);
-  if(thr&&rainbow<=0&&freeze<=0&&!calm()){for(const gm of golems){gm.fireT=(gm.fireT??rr(1.5,3))-dt;if(gm.fireT<=0&&gm.x>cam-30&&P.x-gm.x<260){gm.fireT=rr(2.2,4.2);const ap=liveP(),T=ap[Math.floor(Math.random()*ap.length)],sx=gm.x+10,syy=gm.y-44,tx=T.x+T.vx*.6,tt=.9;fireballs.push({x:sx,y:syy,vx:(tx-sx)/tt,vy:(T.y-syy)/tt-.5*GRAV*.6*tt,c:thr});beep(330,.08,'sawtooth',.06)}}}
+  if(thr&&rainbow<=0&&freeze<=0&&!calm()){for(const gm of golems){gm.fireT=(gm.fireT??rr(1.5,3))-dt;if(gm.fireT<=0&&gm.x>cam-30&&P.x-gm.x<260){gm.fireT=world==='under'?rr(2.2,4.2):rr(5,8);const ap=liveP(),T=ap[Math.floor(Math.random()*ap.length)],sx=gm.x+10,syy=gm.y-44,tx=T.x+T.vx*.6,tt=.9;fireballs.push({x:sx,y:syy,vx:(tx-sx)/tt,vy:(T.y-syy)/tt-.5*GRAV*.6*tt,c:thr});beep(330,.08,'sawtooth',.06)}}}
   for(const f of fireballs){f.vy+=GRAV*.6*dt;f.x+=f.vx*dt;f.y+=f.vy*dt;if(!eachPlayer(()=>{if(!f.dead&&hurtT<=0&&overlap(f.x-2,f.y-2,5,5)){f.dead=true;hurt();P.vy=-140;P.ground=false}}))return;if(f.y>WORLD_BOTTOM+20||plats.some(p=>f.x>p.x&&f.x<p.x+p.w&&f.y>p.y))f.dead=true}
   fireballs=fireballs.filter(f=>!f.dead);
   const camT=duo?(gameMode==='race'?frontX()-W*.6:(rearX()+frontX())/2-W*.45):P.x-W*.35;cam+=(camT-cam)*Math.min(1,dt*8);
@@ -822,11 +823,11 @@ function enterDoor(p){
   fade=1;beep(392,.12,'triangle',.15);setTimeout(()=>beep(523,.12,'triangle',.15),100);setTimeout(()=>beep(784,.25,'triangle',.15),200);
   if(world==='over'&&underDone){
     // stage mode: every magic door leads to a random new course
-    course=pickCourse();courseN++;nextDoorX=P.x+4000;doorPlaced=false;fireballs=[];
+    course=pickCourse();courseN++;for(const gm of golems)gm.x=Math.min(gm.x,P.x-220);golems=golems.slice(0,Math.max(1,golems.length-2));nextGolemT=DIFF[diff].addG*1.5;speedT0=time;hearts=Math.min(maxH,hearts+1);if(duo)PS.forEach(o=>{if(!o.P.out)o.hearts=Math.min(maxH,o.hearts+1)});nextDoorX=P.x+4000;doorPlaced=false;fireballs=[];
     popText(`코스 ${course.id}: ${courseName(course)}`,2.2);$('courseB').hidden=false;$('courseB').textContent=`🗺 ${courseN}번째 코스 · ${courseName(course)}`;
   }
   else if(world==='over'){world='under';underStart=P.x;exitPlaced=false;popText('지하 세계로!',1.6)}
-  else{world='over';underDone=true;nextDoorX=P.x+4000;doorPlaced=false;fireballs=[];popText('탈출 성공! 400m마다 새 코스가 열려요',2)}
+  else{world='over';underDone=true;for(const gm of golems)gm.x=Math.min(gm.x,P.x-220);golems=golems.slice(0,Math.max(1,golems.length-2));nextGolemT=DIFF[diff].addG*1.5;speedT0=time;hearts=Math.min(maxH,hearts+1);if(duo)PS.forEach(o=>{if(!o.P.out)o.hearts=Math.min(maxH,o.hearts+1)});nextDoorX=P.x+4000;doorPlaced=false;fireballs=[];popText('탈출 성공! 400m마다 새 코스가 열려요',2)}
   // regenerate the road ahead so it matches the new world
   const keep=plats.filter(q=>q.x<=p.x);plats=keep;genTo(cam+W+300);
   for(const gm of golems)gm.x=Math.min(gm.x,P.x-140);beast=null;
