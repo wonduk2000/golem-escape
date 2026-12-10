@@ -89,6 +89,7 @@ h1{font:400 clamp(40px,9vw,76px)/1.05 "Black Han Sans",sans-serif;margin:0;color
 .modes{display:flex;gap:10px;margin:6px 0 26px;position:relative;z-index:2;flex-wrap:wrap;justify-content:center}
 .modes button{font:400 18px/1.1 "Black Han Sans",sans-serif;border:4px solid var(--ink);border-radius:12px;background:#fff;color:var(--ink);padding:8px 14px;box-shadow:0 4px 0 var(--ink);cursor:pointer;min-height:44px}
 .modes button[aria-pressed=true]{background:#ffc93c}
+.modes.chs{margin-top:-18px}
 .modes button small{display:block;font:13px "Jua",sans-serif;color:#556}
 .ptag{font:400 18px/1 "Black Han Sans",sans-serif;color:#fff;background:#3d8fe0;border:3px solid var(--ink);border-radius:6px;padding:2px 8px;margin-right:8px}
 .ppan{position:absolute;z-index:5;background:rgba(255,255,255,.93);border:4px solid var(--ink);border-radius:10px;padding:5px 10px;display:flex;flex-direction:column;gap:4px;box-shadow:0 4px 0 var(--ink);min-width:170px;pointer-events:none}
@@ -233,6 +234,7 @@ h1{font:400 clamp(40px,9vw,76px)/1.05 "Black Han Sans",sans-serif;margin:0;color
     <h1>철골렘 피하기</h1>
     <div class="golemWrap" id="golemBig"></div>
     <div class="modes"><button id="modeStage" aria-pressed="true">🗺 스테이지 모드<small>400m마다 새 코스로 계속!</small></button><button id="modeRace" aria-pressed="false">🏁 레이스 모드<small>마법의 문에 먼저 들어가면 승리</small></button></div>
+    <div class="modes chs"><button id="chGolem" aria-pressed="true">🗿 철골렘<small>철골렘이 쫓아와요</small></button><button id="chMon" aria-pressed="false">👹 괴물<small>무시무시한 괴물이 쫓아와요</small></button></div>
     <div class="btns">
       <button class="btn easy" id="easyBtn">쉬움</button>
       <button class="btn hard" id="hardBtn">어려움</button>
@@ -552,6 +554,7 @@ const MONS=[
  {n:'번개골렘',I:'#5c6b8a',D:'#3a4560',L:'#7a8aaa',eye:'#ffe14d',acc:'bolt',th:['#8a6a00','#ffe14d','#ffffff']},
  {n:'북극곰',I:'#f4f6f8',D:'#c9d3dc',L:'#ffffff',eye:'#1d2433',acc:'none',bear:true}
 ];
+let chaser=LS.get('golemChaser','golem')==='monster'?'monster':'golem';const GN=()=>chaser==='monster'?'괴물':'철골렘';
 let speedT0=0,runsDone=+LS.get('golemRuns',0)||0,mergeT=0;
 let bombs=[],mines=[],helper=null,space=null,spaceLater=false,petAutoT=0,bearPoseOv=null;
 let gameMode=LS.get('golemMode','stage')==='race'?'race':'stage',course=null,underDone=false,courseN=0;
@@ -786,14 +789,14 @@ function step(dt){
       const L=lead();golems.push({x:Math.min(L.x,rearX())-200,y:150,hop:0,lv:1});nextGolemT=DIFF[diff].addG;beep(98,.4,'sawtooth',.12);
       const n1=golems.filter(q=>(q.lv||1)===1).length;popText(`철골렘 ${n1}명!`);
       if(n1===5)mergeT=2.4;
-      if(n1===5){boysShown=true;$('banner').querySelector('b').innerHTML='ㅋㅋ 우린 다섯명이다<br>철골철골 보이즈';bannerT=3.5;$('banner').hidden=false;const c=$('bannerCv').getContext('2d');c.fillStyle='#bfe6ff';c.fillRect(0,0,20,20);drawHeadTo(c);beep(150,.2,'sawtooth',.1);setTimeout(()=>beep(150,.2,'sawtooth',.1),220)}
+      if(n1===5){boysShown=true;$('banner').querySelector('b').innerHTML=chaser==='monster'?'ㅋㅋ 우린 다섯이다<br>괴물 군단':'ㅋㅋ 우린 다섯명이다<br>철골철골 보이즈';bannerT=3.5;$('banner').hidden=false;const c=$('bannerCv').getContext('2d');c.fillStyle='#bfe6ff';c.fillRect(0,0,20,20);drawHeadTo(c);beep(150,.2,'sawtooth',.1);setTimeout(()=>beep(150,.2,'sawtooth',.1),220)}
     }
     if(mergeT>0){mergeT-=dt;if(mergeT<=0)mergeGolems()}
     const g=GOLEM[diff];const base=g.base+Math.min(time-speedT0,underDone?30:90)*g.grow;
     if(freeze>0)freeze=Math.max(0,freeze-dt);
     else{
       golems.sort((a,b)=>b.x-a.x);
-      golems.forEach((gm,i)=>{let gs=base*(pushItem?.25:1)*(gm.slow>0?.35:1);if(rearX()-gm.x>220)gs*=1.8;gm.x+=gs*dt;if(i>0)gm.x=Math.min(gm.x,golems[i-1].x-10-14*Math.max(gScale(gm),gScale(golems[i-1])))});
+      golems.forEach((gm,i)=>{let gs=base*(pushItem?.25:1)*(gm.slow>0?.35:1);if(chaser==='monster'){gm.lg=(gm.lg??rr(2,5))-dt;if(gm.lg<0&&gm.lg>-.7){gs*=1.6;if(!gm.roared){gm.roared=1;if(gm.x>cam-40&&gm.x<cam+W)beep(120+Math.random()*40,.25,'sawtooth',.07)}}else if(gm.lg<=-.7){gm.lg=rr(2.5,5.5);gm.roared=0}}if(rearX()-gm.x>220)gs*=1.8;gm.x+=gs*dt;if(i>0)gm.x=Math.min(gm.x,golems[i-1].x-10-14*Math.max(gScale(gm),gScale(golems[i-1])))});
     }
     for(const gm of golems){
       const under=plats.find(p=>gm.x+10>=p.x&&gm.x+10<=p.x+p.w);
@@ -847,6 +850,7 @@ function step(dt){
   const thr=world==='under'?MONS[1].th:(course&&MONS[course.m].th);
   if(thr&&rainbow<=0&&freeze<=0&&!calm()){for(const gm of golems){gm.fireT=(gm.fireT??rr(1.5,3))-dt;if(gm.fireT<=0&&gm.x>cam-30&&P.x-gm.x<260){gm.fireT=world==='under'?rr(2.2,4.2):rr(5,8);const ap=liveP(),T=ap[Math.floor(Math.random()*ap.length)],sx=gm.x+10,syy=gm.y-44,tx=T.x+T.vx*.6,tt=.9;fireballs.push({x:sx,y:syy,vx:(tx-sx)/tt,vy:(T.y-syy)/tt-.5*GRAV*.6*tt,c:thr});beep(330,.08,'sawtooth',.06)}}}
   for(const f of fireballs){f.vy+=GRAV*.6*dt;f.x+=f.vx*dt;f.y+=f.vy*dt;if(!eachPlayer(()=>{if(!f.dead&&hurtT<=0&&overlap(f.x-2,f.y-2,5,5)){f.dead=true;hurt();P.vy=-140;P.ground=false}}))return;if(f.y>WORLD_BOTTOM+20||plats.some(p=>f.x>p.x&&f.x<p.x+p.w&&f.y>p.y))f.dead=true}
+  if(chaser==='monster'&&rainbow<=0&&freeze<=0&&!calm()&&!space){for(const gm of golems){gm.junkT=(gm.junkT??rr(6,10))-dt;if(gm.junkT<=0){gm.junkT=rr(9,15);if(gm.x>cam-30&&P.x-gm.x<280){const ap=liveP(),T=ap[Math.floor(Math.random()*ap.length)],sx=gm.x+30,syy=gm.y-60,tx=T.x+T.vx*.7,tt=1.1;fireballs.push({x:sx,y:syy,vx:(tx-sx)/tt,vy:(T.y-syy)/tt-.5*GRAV*.6*tt,c:'junk',jk:Math.floor(Math.random()*3)});gm.lg=-.05;popText('괴물이 뭔가 던졌어요!',.9);beep(200,.15,'sawtooth',.08)}}}}
   fireballs=fireballs.filter(f=>!f.dead);
   const camT=duo?(gameMode==='race'?frontX()-W*.6:(rearX()+frontX())/2-W*.45):P.x-W*.35;cam+=(camT-cam)*Math.min(1,dt*8);
   if(duo)for(const q of liveP()){if(q.x<cam+2)q.x=cam+2;if(q.x>cam+W-12)q.x=cam+W-12}
@@ -908,8 +912,8 @@ function mergeGolems(){
   for(const lv of [1,2]){const grp=golems.filter(q=>(q.lv||1)===lv);if(grp.length<5)continue;
     const front=grp.reduce((a,q)=>q.x>a.x?q:a,grp[0]);golems=golems.filter(q=>!grp.includes(q));golems.push({x:front.x,y:front.y,hop:0,lv:lv+1});
     for(let i=0;i<20;i++)fxs.push({k:'orange',x:front.x+10,y:front.y-30,vx:(Math.random()-.5)*200,vy:-Math.random()*200,life:.6})}
-  bannerT=3.5;$('banner').hidden=false;$('banner').querySelector('b').innerHTML='철골렘 합체<br>으하하하!';const c=$('bannerCv').getContext('2d');c.fillStyle='#bfe6ff';c.fillRect(0,0,20,20);drawHeadTo(c);
-  popText('철골렘 합체 으하하하!',2);flash=.4;beep(98,.3,'sawtooth',.18);setTimeout(()=>beep(130,.3,'sawtooth',.18),200);setTimeout(()=>beep(196,.5,'sawtooth',.18),400);
+  bannerT=3.5;$('banner').hidden=false;$('banner').querySelector('b').innerHTML=GN()+' 합체<br>으하하하!';const c=$('bannerCv').getContext('2d');c.fillStyle='#bfe6ff';c.fillRect(0,0,20,20);drawHeadTo(c);
+  popText(GN()+' 합체 으하하하!',2);flash=.4;beep(98,.3,'sawtooth',.18);setTimeout(()=>beep(130,.3,'sawtooth',.18),200);setTimeout(()=>beep(196,.5,'sawtooth',.18),400);
 }
 function caught(g){
   state='caught';cancelAnimationFrame(raf);music.stop();g.x=P.x-21;caughtBy=g;overWhy='caught';
@@ -1155,6 +1159,7 @@ function drawGolem(g,smug){
   const x=Math.round(g.x-cam),walk=state==='play'&&!g.hop&&!freeze?Math.floor(time*6+g.x)%2:0,b=Math.round(sy(g.y)-g.hop-walk);
   if(x>W||x<-30*gScale(g))return;
   const M=curMon(),fire=M===MONS[1],I=M.I,D=M.D,O='#1d2433';
+  if(chaser==='monster'){drawMonsterG(g,smug);return}
   if(M.bear){drawBear(x,Math.round(sy(g.y)-g.hop),g,smug);return}
   R(x+3,b-10,5,10,O);R(x+12,b-10,5,10,O);R(x+4,b-10,3,9,D);R(x+13,b-10,3,9,D);
   R(x-1,b-30,22,21,O);R(x,b-29,20,19,I);R(x,b-29,2,19,M.L);R(x+18,b-29,2,19,D);
@@ -1171,6 +1176,66 @@ function drawGolem(g,smug){
   if(freeze>0&&stunKind!=='ice')drawStun(x,b);
   else if(freeze>0){ctx.globalAlpha=freeze<1&&Math.floor(freeze*8)%2?.25:.55;R(x-7,b-44,34,45,'#bfeaff');ctx.globalAlpha=1;R(x-7,b-44,34,1,'#fff');R(x-7,b-44,1,45,'#fff');R(x-3,b-40,4,1,'#fff');R(x-3,b-39,1,3,'#fff');R(x+20,b-20,1,6,'#fff')}
 }
+// original feral giant v2: drawMonster(x,b,frame,roar) facing right, feet at b
+function drawMonsterSpr(x,b,f,roar){
+  const O='#1a0f0b',S='#b5854e',SD='#7e5634',SL='#d8b07a',Rd='#7a1e16',Rr='#b8402c',Y='#d9b24a',H='#140d0c',H2='#2e211d',M='#3a0808',T='#efe2c0',E='#ffe07a';
+  const st=f%2;b-=st;
+  // debris / dust burst behind
+  const d=(f*3)%12;
+  ctx.globalAlpha=.55;R(x-22,b-30-d,10,7,'#a59a8c');R(x+40,b-64+d,9,6,'#a59a8c');R(x-14,b-70+d/2,7,5,'#8f8577');ctx.globalAlpha=1;
+  R(x-18,b-58+d,5,3,'#6b4a2a');R(x+46,b-44-d,4,4,'#6b4a2a');R(x-26,b-12-d,4,3,'#c9a44a');R(x+36,b-76+d,5,2,'#c9a44a');R(x-8,b-80+d,2,6,'#4a3626');
+  // legs: long, sinewy
+  const l=st?3:-3;
+  R(x+6+l,b-22,7,22+st,O);R(x+7+l,b-21,5,20+st,SD);R(x+5+l,b+st-2,10,2,O);R(x+8+l,b-15,2,4,Rd);
+  R(x+18-l,b-22,7,22+st,O);R(x+19-l,b-21,5,20+st,S);R(x+17-l,b+st-2,10,2,O);R(x+20-l,b-10,3,5,Rr);
+  // tall lean torso
+  R(x+3,b-50,26,30,O);R(x+4,b-49,24,28,S);R(x+4,b-49,4,28,SD);R(x+23,b-47,4,24,SL);
+  // ribs
+  for(let i=0;i<5;i++){R(x+9,b-44+i*4,14,1,SD);R(x+10,b-43+i*4,12,1,SL)}
+  R(x+15,b-46,2,22,SD);
+  // raw flesh wounds + crusty yellow bits
+  R(x+5,b-48,8,7,Rd);R(x+6,b-47,5,4,Rr);R(x+20,b-34,7,9,Rd);R(x+21,b-32,4,5,Rr);R(x+6,b-28,6,5,Rd);R(x+11,b-38,3,2,Rr);
+  R(x+8,b-46,1,1,Y);R(x+22,b-30,2,1,Y);R(x+7,b-26,1,1,Y);R(x+25,b-40,1,1,Y);R(x+13,b-24,2,1,Y);
+  // ragged hip strips
+  R(x+4,b-22,24,3,O);R(x+5,b-21,6,4,SD);R(x+14,b-21,5,5,Rd);R(x+22,b-21,5,3,SD);
+  // stringy neck, stretched up
+  R(x+14,b-60,10,11,O);R(x+15,b-59,8,10,S);R(x+16,b-59,1,10,SD);R(x+19,b-59,1,10,SL);R(x+21,b-58,1,9,SD);
+  // wild long hair: big mass behind, strands whipping
+  const w=st?2:0;
+  R(x-2,b-86,36,26,O);R(x-1,b-85,34,24,H);
+  R(x-10,b-80+w,10,4,H);R(x-14,b-74-w,12,4,H);R(x-12,b-66+w,10,4,H);R(x-8,b-58,8,6,H);R(x-4,b-52,5,10,H);R(x+30,b-90+w,8,4,H);R(x+34,b-82-w,8,3,H);R(x+30,b-70,6,10,H);R(x+4,b-92,6,6,H);R(x+18,b-94+w,8,8,H);
+  R(x+2,b-82,2,14,H2);R(x+8,b-88,2,10,H2);R(x+28,b-84,2,12,H2);R(x-11,b-72,8,1,H2);R(x+32,b-88,6,1,H2);
+  // face tilted up, gaping screaming mouth
+  R(x+11,b-80,16,22,O);R(x+12,b-79,14,20,S);R(x+12,b-79,3,20,SD);R(x+13,b-77,3,3,Rd);R(x+23,b-66,3,4,Rd);
+  R(x+14,b-78,3,2,E);R(x+22,b-78,3,2,E);R(x+14,b-79,3,1,O);R(x+22,b-79,3,1,O);
+  const mh=roar?11:7;
+  R(x+15,b-74,9,mh+2,O);R(x+16,b-73,7,mh,M);R(x+17,b-73+mh-3,5,2,'#6a1414');
+  R(x+16,b-73,1,2,T);R(x+18,b-73,1,2,T);R(x+20,b-73,1,2,T);R(x+22,b-73,1,2,T);R(x+17,b-74+mh,1,1,T);R(x+21,b-74+mh,1,1,T);
+  if(roar){ctx.globalAlpha=.7;R(x+28,b-80,3,1,'#f0e6d8');R(x+31,b-76,4,1,'#f0e6d8');R(x+29,b-71,3,1,'#f0e6d8');ctx.globalAlpha=1}
+  // arms spread wide: front arm reaching up-forward, back arm flung back
+  const a=st?-3:1;
+  R(x+26,b-52,9,7,O);R(x+27,b-51,7,5,S);
+  R(x+33,b-58+a,6,10,O);R(x+34,b-57+a,4,8,S);R(x+36,b-66+a,6,10,O);R(x+37,b-65+a,4,8,SD);R(x+37,b-60+a,2,3,Rd);
+  R(x+40,b-71+a,2,5,T);R(x+43,b-69+a,2,5,T);R(x+42,b-65+a,4,2,T);
+  R(x-2,b-52,8,7,O);R(x-1,b-51,6,5,SD);R(x-10,b-56-a,10,6,O);R(x-9,b-55-a,8,4,SD);R(x-7,b-55-a,3,2,Rd);
+  R(x-14,b-58-a,4,2,T);R(x-14,b-55-a,4,1,T);R(x-13,b-53-a,3,2,T);
+  if(f%4<2)R(x+24,b-30,1,3,Rr);
+}
+
+function monPose(g){const run=state==='play'&&!freeze,lunge=g.lg!=null&&g.lg<0&&g.lg>-.7;const fr=run?Math.floor(time*(lunge?14:9)+g.x)%2:0;const ja=lunge?Math.sin(-g.lg/.7*Math.PI)*16:0;return {fr,lunge,ja,roar:lunge||!run||Math.floor(time*1.3+g.x*.01)%3===0,bob:run?Math.abs(Math.sin(time*(lunge?14:9)*Math.PI/2+g.x))*2:0}}
+function drawMonsterG(g,smug){
+  const x=Math.round(g.x-cam);if(x>W+20||x<-80)return;const q=monPose(g),b=Math.round(sy(g.y)-g.hop-q.ja-q.bob);
+  ctx.save();ctx.translate(x+10,b);ctx.rotate(q.lunge?.16:.06);ctx.scale(.62,.62);drawMonsterSpr(-14,0,q.fr,q.roar||smug);ctx.restore();
+  if(state==='play'&&!freeze&&g.hop<1&&Math.floor(time*10+g.x)%3===0)fxs.push({k:'dust',x:g.x+4,y:g.y-1,vx:-20-Math.random()*30,vy:-30,life:.35});
+  if(g.slow>0)slowMark(x,b);
+  if(freeze>0&&stunKind!=='ice')drawStun(x,b-14);
+  else if(freeze>0){ctx.globalAlpha=.5;R(x-12,b-62,44,63,'#bfeaff');ctx.globalAlpha=1;R(x-12,b-62,44,1,'#fff');R(x-12,b-62,1,63,'#fff')}
+}
+function drawJunk(f,x,y){const a=time*9,c=Math.cos(a),sn=Math.sin(a);ctx.save();ctx.translate(x,y);ctx.rotate(a);
+  if(f.jk===0){R(-5,-4,10,8,'#1a0f0b');R(-4,-3,8,6,'#8a8178');R(-3,-3,3,2,'#b0a89e')}
+  else if(f.jk===1){R(-9,-2,18,5,'#1a0f0b');R(-8,-1,16,3,'#a0703c');R(-4,-1,1,3,'#6b4a2a');R(3,-1,1,3,'#6b4a2a')}
+  else{R(-5,-6,10,12,'#1a0f0b');R(-4,-5,8,10,'#c0392b');R(-4,-2,8,1,'#7a1e16');R(-4,2,8,1,'#7a1e16')}
+  ctx.restore()}
 function drawBear(x,b,g,smug){
   const O='#1d2433',Wt='#f4f6f8',S='#d6dde5',pose=bearPoseOv!=null?bearPoseOv:(state==='play'&&!freeze?Math.floor(time*3+g.x)%2:1);
   if(!pose){ // lying on its back, feet up
@@ -1272,7 +1337,7 @@ function draw(){
   for(const p of plats)drawPlat(p);
   for(const it of skyItems)if(!it.got)drawItem(it.t,Math.round(it.x-cam),sy(it.y)+(Math.floor(time*3+it.x)%2),it.x);
   drawBeast();
-  for(const f of fireballs){const x=Math.round(f.x-cam),y=sy(f.y),k=Math.floor(time*12)%2;const fc=f.c||MONS[1].th;R(x-3,y-3,6,6,fc[0]);R(x-2,y-2,4,4,fc[1]);R(x-1,y-1,2,2,fc[2]);R(x+2+k,y-1,2,1,fc[1]);R(x+3,y+1-k,2,1,fc[1])}
+  for(const f of fireballs){const x=Math.round(f.x-cam),y=sy(f.y),k=Math.floor(time*12)%2;if(f.c==='junk'){drawJunk(f,x,y);continue}const fc=f.c||MONS[1].th;R(x-3,y-3,6,6,fc[0]);R(x-2,y-2,4,4,fc[1]);R(x-1,y-1,2,2,fc[2]);R(x+2+k,y-1,2,1,fc[1]);R(x+3,y+1-k,2,1,fc[1])}
   if(pushItem&&golems.length){const L=lead(),gx=Math.round(L.x-cam)+20,gy=sy(L.y)-24,k=Math.floor(time*20)%2;for(let i=0;i<3;i++)R(gx+6+i*3+k,gy-6+i*5,3,1,'#fff')}
   drawOthers();
   drawHero();if(duo)for(let i=0;i<PS.length;i++){swapP(i);try{drawHero()}finally{swapP(i)}}
@@ -1281,7 +1346,8 @@ function draw(){
     if(f.k==='heart')miniHeart(x,y,'#ffd23f');
     else if(f.k==='melon'){R(x-4,y-3,9,7,'#2f6b1f');R(x-3,y-2,7,5,'#5fae3a');R(x-2,y-2,1,5,'#2f6b1f');R(x+1,y-2,1,5,'#2f6b1f')}
     else if(f.k==='flower'){const c=Math.random()<.5?'#ff8fc0':'#3fb8ff';R(x-1,y,3,1,c);R(x,y-1,1,3,c);R(x,y,1,1,'#ffd23f')}
-    else if(f.k==='orange'){R(x,y,2,2,'#ff9a1a');R(x,y,1,1,'#ffe0a0')}}
+    else if(f.k==='orange'){R(x,y,2,2,'#ff9a1a');R(x,y,1,1,'#ffe0a0')}
+    else if(f.k==='dust'){ctx.globalAlpha=Math.min(1,f.life*2.5);R(x-2,y-2,4,3,'#a59a8c');ctx.globalAlpha=1}}
   if(pad>0){const t=sy(WORLD_BOTTOM)+10;if(t<H){R(0,t,W,H-t,world==='under'?'#1a1420':curEnv()?curEnv().edge:'#3b2a1d');for(let xx=0;xx<W;xx+=6)R(xx,t,3,1,'#2a1d13')}}
   if(world==='under'||(curEnv()&&curEnv().dark)){const px=P.x-cam+4,py=sy(P.y+8);const g=ctx.createRadialGradient(px,py,30,px,py,Math.max(W,H)*.6);g.addColorStop(0,'rgba(0,0,0,0)');g.addColorStop(1,'rgba(0,0,0,.5)');ctx.fillStyle=g;ctx.fillRect(0,0,W,H)}
   // darkness creeps in when a golem is close
@@ -1506,6 +1572,7 @@ function voxMesh(key,make,depth,ax,ay,rough,metal){
 }
 const heroMesh=(ch,fr)=>voxMesh('h:'+ch+fr,()=>rowsPx(SPR[ch][fr],PAL),4);
 const golemMesh=(mi,smug,bp)=>voxMesh('g:'+mi+smug+(mi===10?bp:''),()=>{const id=snap(52,62,()=>{const sv=world,svc=course;try{world=mi===1?'under':'over';course=mi>1?{e:0,m:mi}:null;if(mi===0)course=null;bearPoseOv=bp;drawGolem({x:12,y:58+(WORLD_BOTTOM-H),hop:0},smug)}finally{world=sv;course=svc;bearPoseOv=null}});return imgPx(id)},10,22,58,mi===10?.9:.5,mi===10?0:.25);
+const monMesh=(fr,ro)=>voxMesh('m:'+fr+ro,()=>{const id=snap(96,112,()=>drawMonsterSpr(40,108,fr,ro));return imgPx(id)},12,54,108,.75,.05);
 const beastMesh=run=>voxMesh('b:'+run,()=>{const id=snap(72,46,()=>{beast={x:10,y:42+(WORLD_BOTTOM-H),hop:0,t:run?2.15:2.05,frozen:0};drawBeast()});return imgPx(id)},16,10,42,.7,.05);
 const itemMesh=t=>voxMesh('i:'+t,()=>{const id=snap(30,24,()=>drawItem(t,10,10,0));return imgPx(id)},t==='coinbag'||t==='diabag'?6:2,13.5,13.5,.4,t==='coin'||t==='coinbag'?.6:.1);
 const petMesh=id=>voxMesh('p:'+id,()=>{const d=petDef(id);return rowsPx(d.rows,d.pal)},4);
@@ -1609,9 +1676,11 @@ function g3Frame(){
   const mi=under?1:course?course.m:0;
   const gp=pool('golem');
   for(const g of golems){const smug=(overWhy==='caught'&&g===caughtBy)||bannerT>0;const bp=mi===10?(state==='play'&&!freeze?Math.floor(time*3+g.x)%2:1):0,key=mi+(smug?'s':'')+(mi===10?'p'+bp:'');
-    const h=take(gp,()=>{const g=new T.Group();g.userData.kids={};return g});g3Show1(h,key,()=>golemMesh(mi,smug,bp));
+    const h=take(gp,()=>{const g=new T.Group();g.userData.kids={};return g});
+    if(chaser==='monster'){const q=monPose(g),ro=q.roar||smug?1:0;g3Show1(h,'M'+q.fr+ro,()=>monMesh(q.fr,ro));h.position.set(g.x+10,WORLD_BOTTOM-g.y+g.hop+q.ja+q.bob,-6);h.scale.setScalar(gScale(g)*.62);h.rotation.z=-(q.lunge?.16:.06)}else{
+    g3Show1(h,key,()=>golemMesh(mi,smug,bp));
     const walk=state==='play'&&!g.hop&&!freeze?Math.sin(time*12+g.x)*1.2:0;
-    h.position.set(g.x+10,WORLD_BOTTOM-g.y+g.hop+Math.abs(walk)*.6,-6);h.scale.setScalar(gScale(g));h.rotation.z=walk*.02;
+    h.position.set(g.x+10,WORLD_BOTTOM-g.y+g.hop+Math.abs(walk)*.6,-6);h.scale.setScalar(gScale(g));h.rotation.z=walk*.02}
     // frozen / stunned look
     let ice=h.userData.ice;if(!ice){ice=new T.Mesh(new T.BoxGeometry(36,48,16),new T.MeshStandardMaterial({color:0xbfeaff,transparent:true,opacity:.45,roughness:.1,metalness:.1,emissive:0x2a6a8a,emissiveIntensity:.3}));ice.position.set(0,24,0);h.add(ice);h.userData.ice=ice}
     ice.visible=freeze>0&&stunKind==='ice'&&!(freeze<1&&Math.floor(freeze*8)%2);
@@ -1657,8 +1726,8 @@ function g3Frame(){
   [...box.children].forEach((d,i)=>{const t=tags[i];d.hidden=!t;if(t){d.textContent=t.t;d.style.left=t.x*k+'px';d.style.top=t.y*k+'px';d.style.borderColor=t.c}});
   // ---- sky items, projectiles, sparkles ----
   const ip=pool('sky');for(const it of skyItems){if(it.got)continue;const h=take(ip,()=>{const g=new T.Group();g.userData.kids={};return g});g3Show1(h,it.t,()=>itemMesh(it.t));h.position.set(it.x+3.5,WORLD_BOTTOM-it.y-3.5,4);h.rotation.y=time*2.5+it.x}endPool(ip);
-  const fp=pool('fire');for(const f of fireballs){const c=f.c||MONS[1].th;const m=take(fp,()=>new T.Mesh(G3.ball,new T.MeshStandardMaterial({emissiveIntensity:1.4})));m.material.color=lin(c[1]);m.material.emissive=lin(c[1]);m.position.set(f.x,WORLD_BOTTOM-f.y,4)}endPool(fp);
-  const xp=pool('fx');for(const f of fxs){const c=f.k==='heart'?'#ffd23f':f.k==='melon'?'#5fae3a':f.k==='flower'?'#ff8fc0':f.k==='orange'?'#ff9a1a':'#9fe3ff';const m=take(xp,()=>new T.Mesh(G3.cube,new T.MeshStandardMaterial({emissiveIntensity:.6})));m.material.color=lin(c);m.material.emissive=lin(c);m.scale.setScalar(f.k==='melon'?7:3);m.position.set(f.x,WORLD_BOTTOM-f.y,6);m.rotation.set(time*5,time*4,0)}endPool(xp);
+  const fp=pool('fire');for(const f of fireballs){const c=f.c==='junk'?(f.jk===0?['','#8a8178']:f.jk===1?['','#a0703c']:['','#c0392b']):f.c||MONS[1].th;const m=take(fp,()=>new T.Mesh(G3.ball,new T.MeshStandardMaterial({emissiveIntensity:1.4})));m.material.color=lin(c[1]);m.material.emissive=lin(c[1]);m.position.set(f.x,WORLD_BOTTOM-f.y,4)}endPool(fp);
+  const xp=pool('fx');for(const f of fxs){const c=f.k==='heart'?'#ffd23f':f.k==='melon'?'#5fae3a':f.k==='flower'?'#ff8fc0':f.k==='orange'?'#ff9a1a':f.k==='dust'?'#a59a8c':'#9fe3ff';const m=take(xp,()=>new T.Mesh(G3.cube,new T.MeshStandardMaterial({emissiveIntensity:.6})));m.material.color=lin(c);m.material.emissive=lin(c);m.scale.setScalar(f.k==='melon'?7:3);m.position.set(f.x,WORLD_BOTTOM-f.y,6);m.rotation.set(time*5,time*4,0)}endPool(xp);
   // ultimate beam / pet beam
   const bm=holder('beam');bm.visible=beam>0&&golems.length>0&&stunKind!=='heart'&&stunKind!=='flower';
   if(bm.visible){const L=lead(),m=g3Show1(bm,'b',()=>new T.Mesh(new T.CylinderGeometry(1.4,1.4,1,10),new T.MeshBasicMaterial({transparent:true})));m.material.color=lin(beamCol);m.material.opacity=Math.min(1,beam*3);
@@ -1748,6 +1817,9 @@ $('homeBtn').onclick=home;$('home2Btn').onclick=home;
 $('retryBtn').onclick=()=>{if(NET.on){if(NET.host)netStart(diff)}else begin(diff)};
 function renderMode(){$('modeStage').setAttribute('aria-pressed',gameMode==='stage');$('modeRace').setAttribute('aria-pressed',gameMode==='race')}
 $('modeStage').onclick=()=>{gameMode='stage';LS.set('golemMode',gameMode);renderMode();beep(880,.06)};
+function renderCh(){$('chGolem').setAttribute('aria-pressed',chaser==='golem');$('chMon').setAttribute('aria-pressed',chaser==='monster')}
+$('chGolem').onclick=()=>{chaser='golem';LS.set('golemChaser',chaser);renderCh();beep(880,.06)};
+$('chMon').onclick=()=>{chaser='monster';LS.set('golemChaser',chaser);renderCh();beep(160,.25,'sawtooth',.12)};renderCh();
 $('modeRace').onclick=()=>{gameMode='race';LS.set('golemMode',gameMode);renderMode();beep(880,.06)};
 renderMode();
 function pickThenBegin(d){if(nOn>1&&!NET.on){cPending=d;cWho=0;renderChars();$('charSel').hidden=false}else begin(d)}
